@@ -1,0 +1,69 @@
+{
+  "realm": "overleaf",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "verifyEmail": false,
+  "groups": [{ "name": "overleaf" }],
+  "clients": [
+    {
+      "clientId": "overleaf",
+      "name": "Overleaf (TEST ONLY)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "test-only-keycloak-client-secret",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://127.0.0.1:23000/auth/oidc/callback"],
+      "attributes": { "pkce.code.challenge.method": "S256" },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "groups",
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "alice",
+      "enabled": true,
+      "email": "alice@example.com",
+      "emailVerified": true,
+      "firstName": "Alice",
+      "lastName": "Member",
+      "groups": ["/overleaf"],
+      "credentials": [{ "type": "password", "value": "test-only-alice-pw", "temporary": false }]
+    },
+    {
+      "username": "bob",
+      "enabled": true,
+      "email": "bob@example.com",
+      "emailVerified": true,
+      "firstName": "Bob",
+      "lastName": "Outsider",
+      "credentials": [{ "type": "password", "value": "test-only-bob-pw", "temporary": false }]
+    },
+    {
+      "username": "carol",
+      "enabled": true,
+      "email": "carol@example.com",
+      "emailVerified": false,
+      "firstName": "Carol",
+      "lastName": "Unverified",
+      "groups": ["/overleaf"],
+      "credentials": [{ "type": "password", "value": "test-only-carol-pw", "temporary": false }]
+    }
+  ]
+}
