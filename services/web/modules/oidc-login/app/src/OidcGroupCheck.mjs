@@ -11,7 +11,8 @@ function normalizeGroup(group) {
 /**
  * Check whether the OIDC claims satisfy the required group. Matching is exact
  * and case sensitive after stripping one leading slash; never a substring
- * match. Always true when no group is required.
+ * match. Always true when no group is required. A configured group that
+ * normalizes to the empty string (for example '/') fails closed.
  *
  * @param {Record<string, unknown>} claims
  * @param {{ groupsClaim: string, requiredGroup?: string }} options
@@ -24,6 +25,9 @@ function hasRequiredGroup(claims, { groupsClaim, requiredGroup }) {
   const value = claims?.[groupsClaim]
   const groups = Array.isArray(value) ? value : [value]
   const required = normalizeGroup(requiredGroup)
+  if (!required) {
+    return false
+  }
   return groups.some(
     group => typeof group === 'string' && normalizeGroup(group) === required
   )

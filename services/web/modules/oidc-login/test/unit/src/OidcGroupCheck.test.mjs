@@ -104,5 +104,13 @@ describe('OidcGroupCheck', function () {
         hasRequiredGroup({}, { groupsClaim: 'groups', requiredGroup: '' })
       ).to.equal(true)
     })
+
+    it('fails closed when requiredGroup normalizes to an empty string', function () {
+      const bad = { groupsClaim: 'groups', requiredGroup: '/' }
+      expect(hasRequiredGroup({ groups: [''] }, bad)).to.equal(false)
+      expect(hasRequiredGroup({ groups: ['/'] }, bad)).to.equal(false)
+      expect(hasRequiredGroup({ groups: ['overleaf'] }, bad)).to.equal(false)
+      expect(hasRequiredGroup({}, bad)).to.equal(false)
+    })
   })
 })
