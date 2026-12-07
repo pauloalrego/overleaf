@@ -247,6 +247,55 @@ describe('UserPagesController', function () {
       })
     })
 
+    describe('oidc template variable', function () {
+      function renderLogin(ctx, path) {
+        ctx.req.path = path
+        ctx.UserPagesController.loginPage(ctx.req, ctx.res)
+        return ctx.res.renderedVariables.oidc
+      }
+
+      it('is disabled when oidc is not configured', function (ctx) {
+        expect(renderLogin(ctx, '/login')).to.deep.equal({
+          enabled: false,
+          providerName: '',
+          legacy: false,
+        })
+      })
+
+      it('is disabled when oidc is configured but not enabled', function (ctx) {
+        ctx.settings.oidc = { enable: false, providerName: 'Authentik' }
+        expect(renderLogin(ctx, '/login').enabled).to.equal(false)
+      })
+
+      describe('with oidc enabled', function () {
+        beforeEach(function (ctx) {
+          ctx.settings.oidc = { enable: true, providerName: 'Authentik' }
+        })
+
+        it('is not legacy on /login', function (ctx) {
+          expect(renderLogin(ctx, '/login')).to.deep.equal({
+            enabled: true,
+            providerName: 'Authentik',
+            legacy: false,
+          })
+        })
+
+        for (const path of ['/login/legacy', '/Login/Legacy/']) {
+          it(`is legacy on ${path}`, function (ctx) {
+            expect(renderLogin(ctx, path)).to.deep.equal({
+              enabled: true,
+              providerName: 'Authentik',
+              legacy: true,
+            })
+          })
+        }
+
+        it('is not legacy on /login/', function (ctx) {
+          expect(renderLogin(ctx, '/login/').legacy).to.equal(false)
+        })
+      })
+    })
+
     describe('when an explicit redirect is set via query string', function () {
       const redir = '/somewhere/in/particular'
 
@@ -688,6 +737,57 @@ describe('UserPagesController', function () {
         ).should.be.rejectedWith(InvalidRequestError)
         expect(ctx.UserGetter.promises.getUser).to.not.have.been.called
       })
+    })
+
+    describe('oidcPasswordUrl', function () {
+      async function render(ctx, oidc) {
+        ctx.settings.oidc = oidc
+        await ctx.UserPagesController.settingsPage(ctx.req, ctx.res)
+        return ctx.res.renderedVariables.oidcPasswordUrl
+      }
+
+      it('is undefined when oidc is not configured', async function (ctx) {
+        expect(await render(ctx, undefined)).to.equal(undefined)
+      })
+
+      it('is undefined when oidc is disabled', async function (ctx) {
+        expect(
+          await render(ctx, {
+            enable: false,
+            passwordUrl: 'https://auth.example.com/settings',
+          })
+        ).to.equal(undefined)
+      })
+
+      it('is undefined when no URL is configured', async function (ctx) {
+        expect(await render(ctx, { enable: true })).to.equal(undefined)
+      })
+
+      for (const url of [
+        'https://auth.example.com/settings',
+        'http://auth.internal/settings',
+        'HTTPS://auth.example.com/',
+      ]) {
+        it(`passes ${url} through`, async function (ctx) {
+          expect(
+            await render(ctx, { enable: true, passwordUrl: url })
+          ).to.equal(url)
+        })
+      }
+
+      for (const url of [
+        'javascript:alert(1)',
+        'data:text/html,hi',
+        '//evil.example.com/x',
+        '/relative/path',
+        '',
+      ]) {
+        it(`ignores ${JSON.stringify(url)}`, async function (ctx) {
+          expect(
+            await render(ctx, { enable: true, passwordUrl: url })
+          ).to.equal(undefined)
+        })
+      }
     })
 
     describe('with an oauth-complete query param', function () {

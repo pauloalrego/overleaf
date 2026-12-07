@@ -56,8 +56,18 @@ function PasswordInnerSection() {
     'ol-isExternalAuthenticationSystemUsed'
   )
   const hasPassword = getMeta('ol-hasPassword')
+  const oidcPasswordUrl = getMeta('ol-oidcPasswordUrl')
 
   if (isExternalAuthenticationSystemUsed && !isOverleaf) {
+    if (oidcPasswordUrl) {
+      return (
+        <p>
+          <a href={oidcPasswordUrl} target="_blank" rel="noopener noreferrer">
+            {t('change_password_at_provider')}
+          </a>
+        </p>
+      )
+    }
     return <p>{t('password_managed_externally')}</p>
   }
 

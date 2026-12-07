@@ -33,6 +33,64 @@ describe('<PasswordSection />', function () {
     screen.getByText('Password settings are managed externally.')
   })
 
+  describe('when OIDC is enabled', function () {
+    beforeEach(function () {
+      window.metaAttributesCache.set('ol-cannot-change-password', false)
+      Object.assign(getMeta('ol-ExposedSettings'), {
+        isOverleaf: false,
+      })
+      window.metaAttributesCache.set(
+        'ol-isExternalAuthenticationSystemUsed',
+        true
+      )
+    })
+
+    afterEach(function () {
+      window.metaAttributesCache.delete('ol-oidcPasswordUrl')
+    })
+
+    it('links to the provider password page when a URL is set', async function () {
+      window.metaAttributesCache.set(
+        'ol-oidcPasswordUrl',
+        'https://auth.example.com/if/user/#/settings'
+      )
+      render(<PasswordSection />)
+
+      const link = screen.getByRole('link', {
+        name: 'Change your password with your identity provider',
+      })
+      expect(link.getAttribute('href')).to.equal(
+        'https://auth.example.com/if/user/#/settings'
+      )
+      expect(link.getAttribute('target')).to.equal('_blank')
+      expect(link.getAttribute('rel')).to.equal('noopener noreferrer')
+      expect(screen.queryByLabelText('Current password')).to.equal(null)
+      expect(screen.queryByText('Password settings are managed externally.')).to
+        .be.null
+    })
+
+    it('ignores the URL on Overleaf SaaS', async function () {
+      Object.assign(getMeta('ol-ExposedSettings'), {
+        isOverleaf: true,
+      })
+      window.metaAttributesCache.set(
+        'ol-oidcPasswordUrl',
+        'https://auth.example.com/settings'
+      )
+      render(<PasswordSection />)
+
+      expect(screen.queryByRole('link')).to.equal(null)
+      screen.getByLabelText('Current password')
+    })
+
+    it('shows the managed externally message when no URL is set', async function () {
+      render(<PasswordSection />)
+
+      screen.getByText('Password settings are managed externally.')
+      expect(screen.queryByRole('link')).to.equal(null)
+    })
+  })
+
   it('shows no existing password message', async function () {
     window.metaAttributesCache.set('ol-hasPassword', false)
     render(<PasswordSection />)

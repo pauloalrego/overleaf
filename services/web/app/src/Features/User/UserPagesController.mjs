@@ -32,6 +32,13 @@ const settingsPageSchema = z.object({
   }),
 })
 
+// The provider password URL is operator-supplied config; only expose http(s)
+// URLs so that it can never become e.g. a javascript: link.
+function getOidcPasswordUrl() {
+  const url = Settings.oidc?.enable ? Settings.oidc.passwordUrl : undefined
+  return typeof url === 'string' && /^https?:\/\//i.test(url) ? url : undefined
+}
+
 async function settingsPage(req, res) {
   const { query } = parseReq(req, settingsPageSchema, { logOnly: true })
   const userId = SessionManager.getLoggedInUserId(req.session)
@@ -198,6 +205,7 @@ async function settingsPage(req, res) {
     isSaas: Features.hasFeature('saas'),
     memberOfSSOEnabledGroups,
     capabilities: [...req.capabilitySet],
+    oidcPasswordUrl: getOidcPasswordUrl(),
   })
 }
 
@@ -304,10 +312,19 @@ const UserPagesController = {
     if (Object.keys(getRawReqInput(req).query).length !== 0) {
       metadata.robotsNoindexNofollow = true
     }
+    const oidcEnabled = Boolean(Settings.oidc?.enable)
     res.render('user/login', {
       title: Settings.nav?.login_support_title || 'login',
       login_support_title: Settings.nav?.login_support_title,
       login_support_text: Settings.nav?.login_support_text,
+      oidc: {
+        enabled: oidcEnabled,
+        providerName: Settings.oidc?.providerName || '',
+        // routes are case-insensitive and non-strict, so normalise the path
+        legacy:
+          oidcEnabled &&
+          req.path.toLowerCase().replace(/\/+$/, '') === '/login/legacy',
+      },
       metadata,
     })
   },
