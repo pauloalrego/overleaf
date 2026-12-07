@@ -338,6 +338,45 @@ yarn mocha --recursive --timeout 25000 --exit --require test/acceptance/bootstra
 docker rm -f oidc-test-keycloak                    # when done
 ```
 
+## Run it locally and try it in a browser
+
+A throwaway instance with the test Keycloak (everything below is test-only). Needs
+Docker, the `oidc-test-mongo` (replica set) and `oidc-test-redis` containers from the
+acceptance setup, and the repository's Yarn/PnP install.
+
+```
+cd services/web/modules/oidc-login/test/keycloak
+./dev-build.sh      # once, ~2 min: builds public/ (git-ignored); restores babel.config.cjs afterwards
+./dev-up.sh         # Keycloak (https://127.0.0.1:8443) + web app on http://127.0.0.1:3000, prints the PID
+# once, local admin for /login/legacy (run from services/web with the env of dev-up.sh):
+cd ../../../..
+MONGO_CONNECTION_STRING='mongodb://127.0.0.1:27017/sharelatex?directConnection=true' REDIS_HOST=127.0.0.1 \
+  OVERLEAF_APP=server-ce WEB_API_USER=overleaf WEB_API_PASSWORD=x \
+  OVERLEAF_CONFIG=$PWD/modules/oidc-login/test/keycloak/dev-settings.js \
+  yarn node modules/oidc-login/test/keycloak/dev-create-admin.mjs
+```
+
+Open http://127.0.0.1:3000/login and click "Sign in with Keycloak". The browser warns
+about Keycloak's self-signed certificate (`https://127.0.0.1:8443`): accept it once.
+
+| User | Password | Expected |
+| --- | --- | --- |
+| `alice` | `test-only-alice-pw` | in group `overleaf`: signs in, account created |
+| `bob` | `test-only-bob-pw` | not in the group: 403 page |
+| `carol` | `test-only-carol-pw` | in group, email not verified: account created unconfirmed |
+| `admin@example.com` | `test-only-admin-pw-1234` | local admin: password form at http://127.0.0.1:3000/login/legacy only |
+
+Keycloak admin console: https://127.0.0.1:8443 (`admin` / `admin`). The web log is
+`/tmp/oidc-dev-web.log` (override with `DEV_LOG`); the app uses the database `sharelatex`.
+
+Stop and clean up:
+
+```
+modules/oidc-login/test/keycloak/dev-down.sh        # stops the web app
+docker rm -f oidc-test-keycloak                      # removes Keycloak
+docker exec oidc-test-mongo mongosh --quiet --eval 'db.getSiblingDB("sharelatex").dropDatabase()'
+```
+
 ## Tests
 
 - Unit: `yarn vitest run modules/oidc-login` (from `services/web`).
