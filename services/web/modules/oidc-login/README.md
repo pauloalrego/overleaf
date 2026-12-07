@@ -219,10 +219,12 @@ ID token (or userinfo) under the claim named by `OIDC_GROUPS_CLAIM`.
    > provider.** Attack: a group member changes their provider email to the address
    > of an existing Overleaf admin; the token then says that address is verified,
    > and because unconfirmed primary emails are trusted for linking while
-   > registration is closed, the member is linked into the admin's account. Disable
-   > "Allow users to change email" in Authentik (user settings flow / brand
-   > settings), and check or link admin accounts deliberately (for example log in
-   > as each admin once yourself) before opening the instance to the group.
+   > registration is closed, the member is linked into the admin's account. The
+   > same applies to any pre-existing account with an unconfirmed primary email
+   > (see caveat 1). Disable "Allow users to change email" in Authentik (the exact
+   > location depends on your Authentik version; check Admin > System > Settings),
+   > and check or link existing accounts, admins first, deliberately (for example
+   > log in as each admin once yourself) before opening the instance to the group.
 
 6. **Overleaf**:
 
