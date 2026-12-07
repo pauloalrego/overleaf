@@ -265,6 +265,14 @@ ID token (or userinfo) under the claim named by `OIDC_GROUPS_CLAIM`.
    ```
 
    The default scopes are enough because the group mapper is attached to the client.
+   Verified against Keycloak 26.0 (`start-dev`): the discovery `issuer` equals the
+   configured URL only if Keycloak knows its public URL (`KC_HOSTNAME=https://<host>`;
+   behind a proxy also `KC_PROXY_HEADERS`), otherwise it is derived from the request
+   and the issuer check fails. The mapper with Full group path off yields
+   `"groups": ["overleaf"]`; `OIDC_REQUIRED_GROUP` may be written `overleaf` or
+   `/overleaf`. A member whose email is not verified in Keycloak
+   (`email_verified: false`) gets a new account created with an unconfirmed email, but
+   is refused (403) when a local account already holds that address.
 
 ### Switching providers
 
@@ -308,10 +316,32 @@ show provider neutrality):
 - [ ] `/user/password/reset` redirects to `OIDC_PASSWORD_URL`.
 - [ ] Keycloak: repeat member signs in / non-member refused.
 
+## Testing against Keycloak locally
+
+`test/keycloak` holds a realm import (`realm-overleaf.json`: client `overleaf`,
+group `overleaf` with a Group Membership mapper, users alice (member), bob (not a
+member), carol (member, email not verified); test-only credentials), a script that
+starts Keycloak over https, and a mocha driver that walks the real login form. It
+needs Docker plus the MongoDB/Redis of the acceptance environment, and is skipped
+unless `KEYCLOAK_ISSUER` is set (it is not part of the default acceptance run).
+
+```
+cd services/web
+modules/oidc-login/test/keycloak/run-keycloak.sh   # https://127.0.0.1:8443, container oidc-test-keycloak
+export MONGO_CONNECTION_STRING='mongodb://127.0.0.1:27017/test-overleaf?directConnection=true' \
+  REDIS_HOST=127.0.0.1 OVERLEAF_APP=server-ce NODE_ENV=test \
+  KEYCLOAK_ISSUER=https://127.0.0.1:8443/realms/overleaf \
+  OVERLEAF_CONFIG=$PWD/modules/oidc-login/test/keycloak/settings.test.js \
+  BASE_CONFIG=$PWD/test/acceptance/config/settings.test.server-ce.js
+yarn mocha --recursive --timeout 25000 --exit --require test/acceptance/bootstrap.js \
+  modules/oidc-login/test/keycloak
+docker rm -f oidc-test-keycloak                    # when done
+```
+
 ## Tests
 
 - Unit: `yarn vitest run modules/oidc-login` (from `services/web`).
-- Acceptance: `modules/oidc-login/test/acceptance`, run with the module acceptance
+- Acceptance (fake provider): `modules/oidc-login/test/acceptance`, run with the module acceptance
   runner (`yarn test:acceptance:run_dir -- modules/oidc-login/test/acceptance/src`
   in the project's acceptance environment, which needs MongoDB and Redis). It starts a
   fake OIDC provider on port 23999 (https, self-signed; the test relaxes TLS
