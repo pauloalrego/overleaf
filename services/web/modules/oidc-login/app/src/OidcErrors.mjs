@@ -6,4 +6,11 @@ class OidcEmailUnverifiedError extends OError {}
 
 class OidcIdentityConflictError extends OError {}
 
-export { OidcNoEmailError, OidcEmailUnverifiedError, OidcIdentityConflictError }
+class OidcCallbackError extends OError {}
+
+export {
+  OidcNoEmailError,
+  OidcEmailUnverifiedError,
+  OidcIdentityConflictError,
+  OidcCallbackError,
+}
