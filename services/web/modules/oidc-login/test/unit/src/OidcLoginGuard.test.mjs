@@ -29,6 +29,13 @@ describe('OidcLoginGuard', function () {
     vi.doMock('../../../app/src/OidcConfig.mjs', () => ({
       default: ctx.OidcConfig,
     }))
+    ctx.AuthenticationController = {
+      getAuditInfo: sinon.stub().callsFake(req => req.__authAuditInfo || {}),
+    }
+    vi.doMock(
+      '../../../../../app/src/Features/Authentication/AuthenticationController.mjs',
+      () => ({ default: ctx.AuthenticationController })
+    )
     ctx.OidcLoginGuard = (await import(modulePath)).default
     ctx.res = makeRes()
     ctx.next = sinon.stub()
@@ -136,6 +143,85 @@ describe('OidcLoginGuard', function () {
       )
       expect(result).to.equal(undefined)
       expect(ctx.res.body).to.equal(undefined)
+    })
+  })
+
+  describe('preFinishLogin deny-by-default for password methods', function () {
+    function reqWithMethod(method) {
+      return { __authAuditInfo: method ? { method } : {}, login: sinon.stub() }
+    }
+
+    it('lists the password-based audit methods', function (ctx) {
+      expect(ctx.OidcLoginGuard.PASSWORD_AUDIT_METHODS).to.include.members([
+        'Password login',
+        'Password reset, set new password',
+      ])
+    })
+
+    for (const method of [
+      'Password login',
+      'Password reset, set new password',
+    ]) {
+      it(`refuses a non-admin finishing "${method}" without the legacy flag`, async function (ctx) {
+        const req = reqWithMethod(method)
+        const result = await ctx.OidcLoginGuard.preFinishLogin(req, ctx.res, {
+          _id: 'u2',
+          isAdmin: false,
+        })
+        expect(result).to.deep.equal({ doNotFinish: true })
+        expect(ctx.res.statusCode).to.equal(403)
+        expect(ctx.res.body.message.type).to.equal('error')
+      })
+
+      it(`lets an admin finish "${method}"`, async function (ctx) {
+        const result = await ctx.OidcLoginGuard.preFinishLogin(
+          reqWithMethod(method),
+          ctx.res,
+          { _id: 'u1', isAdmin: true }
+        )
+        expect(result).to.equal(undefined)
+        expect(ctx.res.body).to.equal(undefined)
+      })
+    }
+
+    it('never blocks an OIDC login', async function (ctx) {
+      const result = await ctx.OidcLoginGuard.preFinishLogin(
+        reqWithMethod('OIDC login'),
+        ctx.res,
+        { _id: 'u2', isAdmin: false }
+      )
+      expect(result).to.equal(undefined)
+      expect(ctx.res.body).to.equal(undefined)
+    })
+
+    it('does not block when the audit method is absent or unknown', async function (ctx) {
+      for (const req of [reqWithMethod(), reqWithMethod('Registration'), {}]) {
+        const result = await ctx.OidcLoginGuard.preFinishLogin(req, ctx.res, {
+          _id: 'u2',
+        })
+        expect(result).to.equal(undefined)
+      }
+      expect(ctx.res.body).to.equal(undefined)
+    })
+
+    it('does not block password methods when OIDC is off', async function (ctx) {
+      ctx.OidcConfig.getConfig.returns(null)
+      const result = await ctx.OidcLoginGuard.preFinishLogin(
+        reqWithMethod('Password login'),
+        ctx.res,
+        { _id: 'u2' }
+      )
+      expect(result).to.equal(undefined)
+      expect(ctx.res.body).to.equal(undefined)
+    })
+
+    it('fails toward refusing when the user is missing on a password method', async function (ctx) {
+      const result = await ctx.OidcLoginGuard.preFinishLogin(
+        reqWithMethod('Password login'),
+        ctx.res,
+        undefined
+      )
+      expect(result).to.deep.equal({ doNotFinish: true })
     })
   })
 })
