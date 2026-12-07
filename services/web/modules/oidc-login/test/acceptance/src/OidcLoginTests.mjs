@@ -19,7 +19,9 @@ describe('OIDC login', function () {
 
   before('start the fake identity provider', async function () {
     // openid-client only talks to https issuers; the fake provider uses a
-    // self-signed certificate that this test process has to accept.
+    // self-signed certificate that this test process has to accept. This is
+    // process-wide (every outgoing https request of the mocha process) for
+    // the whole suite and is restored in the after() hook below.
     previousTlsSetting = process.env.NODE_TLS_REJECT_UNAUTHORIZED
     process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'
     provider = new FakeOidcProvider({
@@ -61,7 +63,7 @@ describe('OIDC login', function () {
    * /auth/oidc, read the redirect to the provider, let the provider issue a
    * code for the given claims and hit the callback with it.
    */
-  async function loginThroughProvider(claims, { state } = {}) {
+  async function loginThroughProvider(claims, { state, forgeSignature } = {}) {
     const browser = new UserHelper()
     const start = await browser.fetch('/auth/oidc')
     expect(start.status).to.equal(302)
@@ -71,7 +73,9 @@ describe('OIDC login', function () {
       'S256'
     )
 
-    const code = provider.issueCode(authorizationUrl, claims)
+    const code = provider.issueCode(authorizationUrl, claims, {
+      forgeSignature,
+    })
     const query = new URLSearchParams({
       code,
       state: state || authorizationUrl.searchParams.get('state'),
@@ -124,6 +128,17 @@ describe('OIDC login', function () {
         claimsFor(email, { groups: ['other-team'] })
       )
       expect(callback.status).to.equal(403)
+      expect(await browser.isLoggedIn()).to.equal(false)
+      await expectNoUser(email)
+    })
+
+    it('refuses an ID token signed with a key that is not in the JWKS', async function () {
+      const email = randomEmail('forged-token')
+      const { browser, callback } = await loginThroughProvider(
+        claimsFor(email),
+        { forgeSignature: true }
+      )
+      expect(callback.status).to.equal(400)
       expect(await browser.isLoggedIn()).to.equal(false)
       await expectNoUser(email)
     })
@@ -279,7 +294,9 @@ describe('OIDC login', function () {
     it('does not redirect the password reset page', async function () {
       const browser = new UserHelper()
       const response = await browser.fetch('/user/password/reset')
-      expect(response.headers.get('location') || '').to.not.equal(PASSWORD_URL)
+      // the normal reset form is rendered, not a redirect to the provider
+      expect(response.status).to.equal(200)
+      expect(response.headers.get('location')).to.not.exist
     })
   })
 

@@ -36,6 +36,7 @@ describe('OidcClient', function () {
     ctx.client = {
       ...actual,
       discovery: sinon.stub().resolves(ctx.oidcConfiguration),
+      enableNonRepudiationChecks: sinon.spy(actual.enableNonRepudiationChecks),
       authorizationCodeGrant: sinon.stub().resolves({
         claims: () => ({ sub: 'abc', email: 'alice@lab.org' }),
         access_token: 'at',
@@ -84,6 +85,14 @@ describe('OidcClient', function () {
       await ctx.buildAuthorizationUrl(a, CONFIG)
       await ctx.buildAuthorizationUrl(b, CONFIG)
       expect(a.session.oidc.state).not.toBe(b.session.oidc.state)
+    })
+
+    it('enables ID-token signature checks on the discovered configuration', async function (ctx) {
+      await ctx.buildAuthorizationUrl(ctx.req(), CONFIG)
+      await ctx.buildAuthorizationUrl(ctx.req(), CONFIG)
+      expect(ctx.client.enableNonRepudiationChecks).to.have.been.calledOnceWith(
+        ctx.oidcConfiguration
+      )
     })
 
     it('caches discovery per issuer', async function (ctx) {

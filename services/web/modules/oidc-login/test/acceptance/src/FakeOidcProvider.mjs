@@ -65,15 +65,18 @@ export default class FakeOidcProvider {
    *
    * @param {URL} authorizationUrl the URL Overleaf redirected the browser to
    * @param {object} claims ID-token claims (sub, email, groups, ...)
+   * @param {{ forgeSignature?: boolean }} [options] sign the ID token with a
+   *   key that is not in the JWKS
    * @returns {string} the code to hand to the callback
    */
-  issueCode(authorizationUrl, claims) {
+  issueCode(authorizationUrl, claims, { forgeSignature = false } = {}) {
     const params = authorizationUrl.searchParams
     const code = crypto.randomBytes(16).toString('hex')
     this.codes.set(code, {
       nonce: params.get('nonce'),
       codeChallenge: params.get('code_challenge'),
       claims,
+      forgeSignature,
     })
     return code
   }
@@ -141,7 +144,11 @@ export default class FakeOidcProvider {
       .setAudience(this.clientId)
       .setIssuedAt()
       .setExpirationTime('5m')
-      .sign(this.keys.privateKey)
+      .sign(
+        entry.forgeSignature
+          ? (await generateKeyPair('RS256')).privateKey
+          : this.keys.privateKey
+      )
 
     const accessToken = crypto.randomBytes(16).toString('hex')
     this.accessTokens = this.accessTokens || new Map()

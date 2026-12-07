@@ -23,6 +23,9 @@ async function getConfiguration(config) {
     undefined,
     client.ClientSecretBasic(config.clientSecret)
   )
+  // openid-client only verifies the ID-token signature (against the provider
+  // JWKS) once non-repudiation checks are enabled on the configuration
+  client.enableNonRepudiationChecks(configuration)
   discoveryCache.set(config.issuer, configuration)
   return configuration
 }
@@ -60,8 +63,9 @@ async function buildAuthorizationUrl(req, config) {
 }
 
 /**
- * Validate the callback (state, nonce, PKCE, ID-token signature) and return
- * the ID-token claims merged with the userinfo claims.
+ * Validate the callback (state, PKCE, and via openid-client the ID token:
+ * signature against the provider JWKS, issuer, audience, expiry, nonce) and
+ * return the ID-token claims merged with the userinfo claims.
  *
  * @param {{ session: Record<string, any>, query: Record<string, unknown> }} req
  * @param {{ issuer: string, clientId: string, clientSecret: string }} config
