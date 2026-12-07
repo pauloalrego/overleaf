@@ -21,8 +21,9 @@ The module is enabled by default in `moduleImportSequence`, but it does nothing
    `client_secret_basic`).
 3. The provider redirects back to `GET /auth/oidc/callback`. The module checks the
    `state`, exchanges the code, and lets `openid-client` validate the ID token
-   (signature, issuer, audience, expiry, nonce, PKCE). The session checks are
-   single use. The userinfo endpoint is then queried and its claims are merged
+   (the signature against the provider's JWKS, issuer, audience, expiry and
+   nonce) and the provider checks the PKCE verifier. The `state`, `nonce` and
+   verifier in the session are single use. The userinfo endpoint is then queried and its claims are merged
    under the ID-token claims (ID token wins); a userinfo failure is ignored.
 4. If `OIDC_REQUIRED_GROUP` is set, the groups claim must contain it (see below),
    otherwise the user gets a 403 page and nothing is created or linked.
@@ -76,9 +77,9 @@ pre-register it, and then receive the victim's login. A secondary address theref
 always needs `confirmedAt` locally. Accounts created by an admin in Community
 Edition (launchpad, `create-user` script) never get `confirmedAt`, and with
 registration closed the primary address of an account can only have come from an
-admin, so a primary address is trusted without it. On Server Pro/SaaS builds
-(`Settings.overleaf` set, registration open) the primary address needs
-`confirmedAt` too.
+admin, so a primary address is trusted without it. The rule keys on
+`Features.hasFeature('registration')` being off, as it is in CE; on a build where
+that feature is on, the primary address needs `confirmedAt` too.
 
 ### Password routes while OIDC is on
 
@@ -142,6 +143,10 @@ registered at the provider exactly.
   pin. Yarn applies the first matching resolution, so the order lets `openid-client`
   v6 use jose 6 while the rest of the monorepo stays on jose 4. If the order is
   swapped, `openid-client` gets jose 4 and fails at runtime.
+- **Create the first local admin before exposing an OIDC-only instance.** Launchpad's
+  `POST /launchpad/register_admin` stays open while no admin exists, so anyone who can
+  reach it first could create one. That admin (with `enableLegacyLogin`) logs in at
+  `/login/legacy` and bypasses the group check entirely.
 - The module's `index.mjs` reads the settings at startup to register routes, so
   changing OIDC settings needs a restart.
 
@@ -178,9 +183,8 @@ registered at the provider exactly.
    open Overleaf session lives until it expires, and an already-created Overleaf user
    is not deleted or suspended.
 10. `OIDC_ASSUME_EMAIL_VERIFIED=true` makes the module trust the email in the token
-    even if the provider says it is unverified. Only use it when the provider
-    guarantees ownership of the addresses (users cannot edit them freely, or the
-    instance is closed).
+    even if the provider says it is unverified. Only use it when users cannot edit
+    their own email at the provider (see the attack described in the Authentik section).
 
 ## Provider setup
 
@@ -206,11 +210,20 @@ ID token (or userinfo) under the claim named by `OIDC_GROUPS_CLAIM`.
    users, then on the application's *Policy / Group / User bindings* tab bind a
    *group* binding for `overleaf`. Authentik then denies everyone else before
    Overleaf sees them, and Overleaf checks the claim again.
-5. **`email_verified`**: Authentik's default email mapping can emit
-   `email_verified: false`. Either create a custom `email` scope mapping returning
+5. **`email_verified`**: if your provider reports `email_verified: false` or omits
+   it, either create a custom `email` scope mapping returning
    `{"email": request.user.email, "email_verified": True}` and use it instead of
-   the default, or set `OIDC_ASSUME_EMAIL_VERIFIED=true`. The latter is only safe
-   when users cannot change their own email in Authentik (see caveat 10).
+   the default, or set `OIDC_ASSUME_EMAIL_VERIFIED=true`.
+
+   > **Both options are only safe if users cannot edit their own email at the
+   > provider.** Attack: a group member changes their provider email to the address
+   > of an existing Overleaf admin; the token then says that address is verified,
+   > and because unconfirmed primary emails are trusted for linking while
+   > registration is closed, the member is linked into the admin's account. Disable
+   > "Allow users to change email" in Authentik (user settings flow / brand
+   > settings), and check or link admin accounts deliberately (for example log in
+   > as each admin once yourself) before opening the instance to the group.
+
 6. **Overleaf**:
 
    ```
