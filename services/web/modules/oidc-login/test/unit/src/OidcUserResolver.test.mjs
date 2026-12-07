@@ -34,6 +34,7 @@ describe('OidcUserResolver', function () {
     ctx.localUser = {
       _id: 'user-1',
       email: 'alice@lab.org',
+      emails: [{ email: 'alice@lab.org', confirmedAt: new Date() }],
       thirdPartyIdentifiers: [],
     }
     ctx.createdUser = { _id: 'new-user', email: 'alice@lab.org' }
@@ -216,6 +217,70 @@ describe('OidcUserResolver', function () {
       ).to.be.rejectedWith(ctx.OidcIdentityConflictError)
     })
 
+    it('refuses an unconfirmed primary e-mail entry and never links', async function (ctx) {
+      ctx.UserGetter.promises.getUserByAnyEmail.resolves({
+        ...ctx.localUser,
+        emails: [{ email: 'alice@lab.org' }],
+      })
+      await expect(
+        ctx.resolveUser(
+          { sub: 'abc', email: 'alice@lab.org', email_verified: true },
+          OPTS
+        )
+      ).to.be.rejectedWith(ctx.OidcEmailUnverifiedError)
+      expect(ctx.User.updateOne.called).to.equal(false)
+    })
+
+    it('refuses an unconfirmed secondary e-mail entry and never links', async function (ctx) {
+      ctx.UserGetter.promises.getUserByAnyEmail.resolves({
+        _id: 'attacker',
+        email: 'attacker@evil.org',
+        emails: [
+          { email: 'attacker@evil.org', confirmedAt: new Date() },
+          { email: 'alice@lab.org' },
+        ],
+        thirdPartyIdentifiers: [],
+      })
+      await expect(
+        ctx.resolveUser(
+          { sub: 'abc', email: 'alice@lab.org', email_verified: true },
+          { providerId: PROVIDER, assumeEmailVerified: true }
+        )
+      ).to.be.rejectedWith(ctx.OidcEmailUnverifiedError)
+      expect(ctx.User.updateOne.called).to.equal(false)
+    })
+
+    it('refuses when the matched e-mail is missing from emails', async function (ctx) {
+      ctx.UserGetter.promises.getUserByAnyEmail.resolves({
+        ...ctx.localUser,
+        emails: undefined,
+      })
+      await expect(
+        ctx.resolveUser(
+          { sub: 'abc', email: 'alice@lab.org', email_verified: true },
+          OPTS
+        )
+      ).to.be.rejectedWith(ctx.OidcEmailUnverifiedError)
+      expect(ctx.User.updateOne.called).to.equal(false)
+    })
+
+    it('links a confirmed secondary e-mail entry', async function (ctx) {
+      ctx.UserGetter.promises.getUserByAnyEmail.resolves({
+        _id: 'user-2',
+        email: 'main@lab.org',
+        emails: [
+          { email: 'main@lab.org', confirmedAt: new Date() },
+          { email: 'alice@lab.org', confirmedAt: new Date() },
+        ],
+        thirdPartyIdentifiers: [],
+      })
+      const result = await ctx.resolveUser(
+        { sub: 'abc', email: 'alice@lab.org', email_verified: true },
+        OPTS
+      )
+      expect(result.outcome).to.equal('linked')
+    })
+
     it('trims and lowercases the e-mail before lookup', async function (ctx) {
       ctx.UserGetter.promises.getUserByAnyEmail.resolves(ctx.localUser)
       const result = await ctx.resolveUser(
@@ -236,7 +301,7 @@ describe('OidcUserResolver', function () {
         {
           sub: 'abc',
           email: 'Alice@Lab.org ',
-          email_verified: false,
+          email_verified: true,
           given_name: 'Alice',
           family_name: 'Smith',
           name: 'Alice Smith',
@@ -257,6 +322,29 @@ describe('OidcUserResolver', function () {
       ])
       expect(options.confirmedAt).toBeInstanceOf(Date)
       expect(options.confirmedAt.getTime()).toBeGreaterThanOrEqual(before)
+    })
+
+    it('creates without confirmedAt when the e-mail is not verified', async function (ctx) {
+      for (const claims of [
+        { sub: 'abc', email: 'a@lab.org' },
+        { sub: 'abc', email: 'a@lab.org', email_verified: false },
+      ]) {
+        ctx.UserCreator.promises.createNewUser.resetHistory()
+        const result = await ctx.resolveUser(claims, OPTS)
+        expect(result.outcome).toBe('created')
+        const [, options] =
+          ctx.UserCreator.promises.createNewUser.firstCall.args
+        expect(options).not.toHaveProperty('confirmedAt')
+      }
+    })
+
+    it('creates with confirmedAt when assumeEmailVerified is set', async function (ctx) {
+      await ctx.resolveUser(
+        { sub: 'abc', email: 'a@lab.org' },
+        { providerId: PROVIDER, assumeEmailVerified: true }
+      )
+      const [, options] = ctx.UserCreator.promises.createNewUser.firstCall.args
+      expect(options.confirmedAt).toBeInstanceOf(Date)
     })
 
     it('falls back to name for first_name', async function (ctx) {

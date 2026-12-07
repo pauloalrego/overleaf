@@ -80,7 +80,7 @@ async function linkIdentity(user, providerId, sub) {
   }
 }
 
-async function createUser(claims, email, providerId) {
+async function createUser(claims, email, providerId, emailVerified) {
   const attributes = {
     email,
     first_name: claims.given_name || claims.name || undefined,
@@ -89,9 +89,10 @@ async function createUser(claims, email, providerId) {
     thirdPartyIdentifiers: [buildIdentity(providerId, claims.sub)],
   }
   try {
-    return await UserCreator.promises.createNewUser(attributes, {
-      confirmedAt: new Date(),
-    })
+    return await UserCreator.promises.createNewUser(
+      attributes,
+      emailVerified ? { confirmedAt: new Date() } : {}
+    )
   } catch (err) {
     if (isDuplicateKey(err)) {
       throw new OidcIdentityConflictError('user already exists', {
@@ -120,9 +121,11 @@ async function resolveUser(claims, { providerId, assumeEmailVerified }) {
     throw new OidcNoEmailError('no email claim in id token', { providerId })
   }
 
+  const emailVerified = claims.email_verified === true || assumeEmailVerified
+
   const localUser = await UserGetter.promises.getUserByAnyEmail(email)
   if (!localUser) {
-    const user = await createUser(claims, email, providerId)
+    const user = await createUser(claims, email, providerId, emailVerified)
     return { user, outcome: 'created' }
   }
 
@@ -136,7 +139,13 @@ async function resolveUser(claims, { providerId, assumeEmailVerified }) {
     )
   }
 
-  if (claims.email_verified !== true && !assumeEmailVerified) {
+  // The IdP verifying the address is not enough: the local account must also
+  // hold it confirmed, otherwise an attacker could pre-register or add the
+  // victim's address and receive the victim's login.
+  const matchedEntry = (localUser.emails || []).find(
+    entry => entry.email === email
+  )
+  if (!emailVerified || !matchedEntry || !matchedEntry.confirmedAt) {
     throw new OidcEmailUnverifiedError('email is not verified', {
       providerId,
     })
