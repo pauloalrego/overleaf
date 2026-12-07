@@ -34,6 +34,22 @@ describe('Features', function () {
         expect(ctx.Features.externalAuthenticationSystemUsed()).to.be.true
       })
     })
+    describe('with oidc setting', function () {
+      beforeEach(function (ctx) {
+        ctx.settings.oidc = { enable: true }
+      })
+      it('should return true', function (ctx) {
+        expect(ctx.Features.externalAuthenticationSystemUsed()).to.be.true
+      })
+    })
+    describe('with oidc setting disabled', function () {
+      beforeEach(function (ctx) {
+        ctx.settings.oidc = { enable: false }
+      })
+      it('should return false', function (ctx) {
+        expect(ctx.Features.externalAuthenticationSystemUsed()).to.be.false
+      })
+    })
     describe('with oauth setting', function () {
       beforeEach(function (ctx) {
         ctx.settings.overleaf = { oauth: true }

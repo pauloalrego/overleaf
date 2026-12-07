@@ -373,6 +373,20 @@ module.exports = {
   adminUrl: process.env.ADMIN_URL,
   adminOnlyLogin: process.env.ADMIN_ONLY_LOGIN === 'true',
   adminPrivilegeAvailable: process.env.ADMIN_PRIVILEGE_AVAILABLE === 'true',
+  // Generic OpenID Connect login (enabled when issuer and client id are set)
+  oidc: {
+    enable: Boolean(process.env.OIDC_ISSUER && process.env.OIDC_CLIENT_ID),
+    issuer: process.env.OIDC_ISSUER,
+    clientId: process.env.OIDC_CLIENT_ID,
+    clientSecret: process.env.OIDC_CLIENT_SECRET,
+    providerId: process.env.OIDC_PROVIDER_ID || 'oidc',
+    providerName: process.env.OIDC_PROVIDER_NAME || 'SSO',
+    scopes: process.env.OIDC_SCOPES || 'openid profile email',
+    groupsClaim: process.env.OIDC_GROUPS_CLAIM || 'groups',
+    requiredGroup: process.env.OIDC_REQUIRED_GROUP,
+    passwordUrl: process.env.OIDC_PASSWORD_URL,
+    assumeEmailVerified: process.env.OIDC_ASSUME_EMAIL_VERIFIED === 'true',
+  },
   adminRolesEnabled: false,
   blockCrossOriginRequests: process.env.BLOCK_CROSS_ORIGIN_REQUESTS === 'true',
   allowedOrigins: (process.env.ALLOWED_ORIGINS || siteUrl).split(','),
@@ -1084,6 +1098,7 @@ module.exports = {
   moduleImportSequence: [
     'history-v1',
     'launchpad',
+    'oidc-login',
     'server-ce-scripts',
     'user-activate',
   ],
