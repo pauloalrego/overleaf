@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import Errors from '../../../../app/src/Features/Errors/Errors.js'
 import ThirdPartyIdentityManager from '../../../../app/src/Features/User/ThirdPartyIdentityManager.mjs'
+import Features from '../../../../app/src/infrastructure/Features.mjs'
 import UserGetter from '../../../../app/src/Features/User/UserGetter.mjs'
 import UserCreator from '../../../../app/src/Features/User/UserCreator.mjs'
 import { User } from '../../../../app/src/models/User.mjs'
@@ -52,6 +53,20 @@ async function findLinkedUser(providerId, sub) {
     }
     throw err
   }
+}
+
+/**
+ * @param {{ email?: string, emails?: Array<{ email: string, confirmedAt?: Date }> }} localUser
+ * @param {string} email normalized e-mail that matched the account
+ * @returns {boolean}
+ */
+function isLocalEmailTrusted(localUser, email) {
+  const entry = (localUser.emails || []).find(e => e.email === email)
+  if (entry && entry.confirmedAt) {
+    return true
+  }
+  const isPrimary = (localUser.email || '').trim().toLowerCase() === email
+  return isPrimary && !Features.hasFeature('registration')
 }
 
 async function linkIdentity(user, providerId, sub) {
@@ -139,13 +154,16 @@ async function resolveUser(claims, { providerId, assumeEmailVerified }) {
     )
   }
 
-  // The IdP verifying the address is not enough: the local account must also
-  // hold it confirmed, otherwise an attacker could pre-register or add the
-  // victim's address and receive the victim's login.
-  const matchedEntry = (localUser.emails || []).find(
-    entry => entry.email === email
-  )
-  if (!emailVerified || !matchedEntry || !matchedEntry.confirmedAt) {
+  // The IdP verifying the address is not enough: the local account must hold
+  // it too, otherwise an attacker could add the victim's address to their own
+  // account (unconfirmed secondary) or pre-register it (unconfirmed primary)
+  // and receive the victim's login.
+  // - Secondary address: always requires confirmedAt.
+  // - Primary address: requires confirmedAt, except when public registration
+  //   is closed. Admin-created CE accounts never get confirmedAt, and with
+  //   registration closed primary addresses only exist on admin-created
+  //   accounts, so they are trusted.
+  if (!emailVerified || !isLocalEmailTrusted(localUser, email)) {
     throw new OidcEmailUnverifiedError('email is not verified', {
       providerId,
     })

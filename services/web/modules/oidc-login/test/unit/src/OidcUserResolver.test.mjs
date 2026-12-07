@@ -50,6 +50,11 @@ describe('OidcUserResolver', function () {
     ctx.UserCreator = {
       promises: { createNewUser: sinon.stub().resolves(ctx.createdUser) },
     }
+    ctx.Features = { hasFeature: sinon.stub().returns(false) }
+    ctx.setRegistrationOpen = open => {
+      ctx.Features.hasFeature.withArgs('registration').returns(open)
+    }
+
     ctx.User = {
       updateOne: sinon.stub().returns({
         exec: sinon.stub().resolves({ modifiedCount: 1 }),
@@ -65,6 +70,9 @@ describe('OidcUserResolver', function () {
     }))
     vi.doMock('../../../../../app/src/Features/User/UserCreator.mjs', () => ({
       default: ctx.UserCreator,
+    }))
+    vi.doMock('../../../../../app/src/infrastructure/Features.mjs', () => ({
+      default: ctx.Features,
     }))
     vi.doMock('../../../../../app/src/models/User.mjs', () => ({
       User: ctx.User,
@@ -217,7 +225,8 @@ describe('OidcUserResolver', function () {
       ).to.be.rejectedWith(ctx.OidcIdentityConflictError)
     })
 
-    it('refuses an unconfirmed primary e-mail entry and never links', async function (ctx) {
+    it('refuses an unconfirmed primary e-mail entry when registration is open', async function (ctx) {
+      ctx.setRegistrationOpen(true)
       ctx.UserGetter.promises.getUserByAnyEmail.resolves({
         ...ctx.localUser,
         emails: [{ email: 'alice@lab.org' }],
@@ -231,26 +240,66 @@ describe('OidcUserResolver', function () {
       expect(ctx.User.updateOne.called).to.equal(false)
     })
 
-    it('refuses an unconfirmed secondary e-mail entry and never links', async function (ctx) {
+    for (const open of [false, true]) {
+      it(`refuses an unconfirmed secondary e-mail and never links (registration open: ${open})`, async function (ctx) {
+        ctx.setRegistrationOpen(open)
+        ctx.UserGetter.promises.getUserByAnyEmail.resolves({
+          _id: 'attacker',
+          email: 'attacker@evil.org',
+          emails: [
+            { email: 'attacker@evil.org', confirmedAt: new Date() },
+            { email: 'alice@lab.org' },
+          ],
+          thirdPartyIdentifiers: [],
+        })
+        await expect(
+          ctx.resolveUser(
+            { sub: 'abc', email: 'alice@lab.org', email_verified: true },
+            OPTS
+          )
+        ).to.be.rejectedWith(ctx.OidcEmailUnverifiedError)
+        expect(ctx.User.updateOne.called).to.equal(false)
+      })
+    }
+
+    it('links an unconfirmed primary e-mail when registration is closed', async function (ctx) {
+      ctx.setRegistrationOpen(false)
       ctx.UserGetter.promises.getUserByAnyEmail.resolves({
-        _id: 'attacker',
-        email: 'attacker@evil.org',
-        emails: [
-          { email: 'attacker@evil.org', confirmedAt: new Date() },
-          { email: 'alice@lab.org' },
-        ],
-        thirdPartyIdentifiers: [],
+        ...ctx.localUser,
+        emails: [{ email: 'alice@lab.org' }],
+      })
+      const result = await ctx.resolveUser(
+        { sub: 'abc', email: 'alice@lab.org', email_verified: true },
+        OPTS
+      )
+      expect(result.outcome).to.equal('linked')
+      expect(ctx.User.updateOne.calledOnce).to.equal(true)
+    })
+
+    it('still requires a verified claim for an unconfirmed primary when registration is closed', async function (ctx) {
+      ctx.setRegistrationOpen(false)
+      ctx.UserGetter.promises.getUserByAnyEmail.resolves({
+        ...ctx.localUser,
+        emails: [{ email: 'alice@lab.org' }],
       })
       await expect(
-        ctx.resolveUser(
-          { sub: 'abc', email: 'alice@lab.org', email_verified: true },
-          { providerId: PROVIDER, assumeEmailVerified: true }
-        )
+        ctx.resolveUser({ sub: 'abc', email: 'alice@lab.org' }, OPTS)
       ).to.be.rejectedWith(ctx.OidcEmailUnverifiedError)
       expect(ctx.User.updateOne.called).to.equal(false)
     })
 
-    it('refuses when the matched e-mail is missing from emails', async function (ctx) {
+    it('links a confirmed primary e-mail when registration is open', async function (ctx) {
+      ctx.setRegistrationOpen(true)
+      ctx.UserGetter.promises.getUserByAnyEmail.resolves(ctx.localUser)
+      const result = await ctx.resolveUser(
+        { sub: 'abc', email: 'alice@lab.org', email_verified: true },
+        OPTS
+      )
+      expect(result.outcome).to.equal('linked')
+    })
+
+    it('refuses a primary e-mail without an emails entry when registration is open', async function (ctx) {
+      ctx.setRegistrationOpen(true)
       ctx.UserGetter.promises.getUserByAnyEmail.resolves({
         ...ctx.localUser,
         emails: undefined,
