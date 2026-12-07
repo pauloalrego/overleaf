@@ -113,12 +113,18 @@ export default class FakeOidcProvider {
   }
 
   async token(req, res) {
-    const expectedAuth =
-      'Basic ' +
-      Buffer.from(
-        `${encodeURIComponent(this.clientId)}:${encodeURIComponent(this.clientSecret)}`
-      ).toString('base64')
-    if (req.headers.authorization !== expectedAuth) {
+    // RFC 6749 2.3.1: both parts are form-urlencoded before base64 (the
+    // library also escapes '-' as %2D), so decode them like a real provider
+    const [scheme, encoded = ''] = (req.headers.authorization || '').split(' ')
+    const [id = '', secret = ''] = Buffer.from(encoded, 'base64')
+      .toString()
+      .split(':')
+      .map(part => decodeURIComponent(part))
+    if (
+      scheme !== 'Basic' ||
+      id !== this.clientId ||
+      secret !== this.clientSecret
+    ) {
       return this.json(res, 401, { error: 'invalid_client' })
     }
     const form = new URLSearchParams(await readBody(req))

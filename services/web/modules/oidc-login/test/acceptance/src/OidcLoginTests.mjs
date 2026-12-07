@@ -4,7 +4,6 @@ import { expect } from 'chai'
 import Settings from '@overleaf/settings'
 import Features from '../../../../../app/src/infrastructure/Features.mjs'
 import UserHelper from '../../../../../test/acceptance/src/helpers/UserHelper.mjs'
-import ProjectCreationHandler from '../../../../../app/src/Features/Project/ProjectCreationHandler.mjs'
 import { Project } from '../../../../../app/src/models/Project.mjs'
 import FakeOidcProvider from './FakeOidcProvider.mjs'
 
@@ -41,6 +40,12 @@ describe('OIDC login', function () {
       process.env.NODE_TLS_REJECT_UNAUTHORIZED = previousTlsSetting
     }
   })
+
+  // finishLogin answers with an absolute URL built from the site URL
+  function redirectPath(response) {
+    return new URL(response.headers.get('location'), 'http://placeholder')
+      .pathname
+  }
 
   function randomEmail(label) {
     return `${label}.${crypto.randomUUID()}@example.com`
@@ -107,7 +112,7 @@ describe('OIDC login', function () {
       const email = randomEmail('member')
       const { browser, callback } = await loginThroughProvider(claimsFor(email))
       expect(callback.status).to.equal(302)
-      expect(callback.headers.get('location')).to.equal('/project')
+      expect(redirectPath(callback)).to.equal('/project')
       expect(await browser.isLoggedIn()).to.equal(true)
 
       const project = await browser.fetch('/project')
@@ -163,16 +168,18 @@ describe('OIDC login', function () {
         this.skip()
       }
       const local = await UserHelper.createUser({ email: randomEmail('local') })
-      const project = await ProjectCreationHandler.createBlankProject(
-        local.user._id,
-        'kept-project'
-      )
+      // a bare project document is enough: the history service that
+      // createBlankProject needs is not part of this acceptance setup
+      const project = await new Project({
+        name: 'kept-project',
+        owner_ref: local.user._id,
+      }).save()
 
       const { browser, callback } = await loginThroughProvider(
         claimsFor(local.user.email)
       )
       expect(callback.status).to.equal(302)
-      expect(callback.headers.get('location')).to.equal('/project')
+      expect(redirectPath(callback)).to.equal('/project')
       expect(await browser.isLoggedIn()).to.equal(true)
 
       const linked = await UserHelper.getUser({ _id: local.user._id })
@@ -203,7 +210,8 @@ describe('OIDC login', function () {
     let admin
     let regular
 
-    before(async function () {
+    // the database is purged after every test, so create the users per test
+    beforeEach(async function () {
       admin = await UserHelper.createUser({
         email: randomEmail('admin'),
         isAdmin: true,

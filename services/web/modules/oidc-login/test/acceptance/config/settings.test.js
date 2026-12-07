@@ -6,6 +6,12 @@ const base = require(process.env.BASE_CONFIG)
 // listens on the issuer port below.
 module.exports = base.mergeWith({
   enableLegacyLogin: true,
+  // the acceptance helpers fetch /dev/csrf before logging in
+  allowPublicAccess: true,
+  // MockReCaptchaApi (started by InitApp) answers 'valid' captcha responses
+  recaptcha: {
+    endpoint: 'http://127.0.0.1:2222/recaptcha/api/siteverify',
+  },
   oidc: {
     enable: true,
     issuer: 'https://127.0.0.1:23999',
