@@ -43,6 +43,7 @@
   ],
   "users": [
     {
+      "id": "00000000-0000-4000-8000-00000000a11c",
       "username": "alice",
       "enabled": true,
       "email": "alice@example.com",
@@ -53,6 +54,7 @@
       "credentials": [{ "type": "password", "value": "test-only-alice-pw", "temporary": false }]
     },
     {
+      "id": "00000000-0000-4000-8000-000000000b0b",
       "username": "bob",
       "enabled": true,
       "email": "bob@example.com",
@@ -62,6 +64,7 @@
       "credentials": [{ "type": "password", "value": "test-only-bob-pw", "temporary": false }]
     },
     {
+      "id": "00000000-0000-4000-8000-0000000ca201",
       "username": "carol",
       "enabled": true,
       "email": "carol@example.com",
