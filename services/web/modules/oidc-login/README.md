@@ -98,7 +98,7 @@ non-admin whatever the route (audit methods `Password login` and
 session for a non-admin.
 
 `/login/legacy` is an emergency door for local admins. It only exists when
-`enableLegacyLogin` is on. A user passes if `user.isAdmin === true` (the document
+`enableLegacyLogin` is on (`OIDC_ENABLE_LEGACY_LOGIN=true`). A user passes if `user.isAdmin === true` (the document
 flag, not `hasAdminAccess`, which is false for everybody in CE unless
 `ADMIN_PRIVILEGE_AVAILABLE=true`). The usual rate limits and captcha still apply.
 
@@ -120,6 +120,7 @@ are both set.
 | `OIDC_REQUIRED_GROUP` | Group required to sign in (leading `/` ignored) | unset: no group check, startup warning |
 | `OIDC_PASSWORD_URL` | Where "change password" and the reset page point | unset: link hidden, reset redirects to `/login` |
 | `OIDC_ASSUME_EMAIL_VERIFIED` | Treat a missing or false `email_verified` as true | `false` |
+| `OIDC_ENABLE_LEGACY_LOGIN` | `true` turns on `enableLegacyLogin`: the `/login/legacy` password form for local admins (see below). Any other value: off | `false` |
 
 The redirect URI is `<SITE_URL>/auth/oidc/callback`, where the site URL is
 `OVERLEAF_SITE_URL` in the CE image (`siteUrl` setting). It must match what is
@@ -127,12 +128,10 @@ registered at the provider exactly.
 
 ## Requirements
 
-- **`enableLegacyLogin: true`** to keep the `/login/legacy` emergency login. There is
-  no environment variable for it: set it in the settings file the app loads
-  (`OVERLEAF_CONFIG`, in the CE image `/etc/overleaf/settings.js`, for example by
-  bind-mounting a copy of `server-ce/config/settings.js` with
-  `enableLegacyLogin: true` added to the `settings` object). Without it, local
-  admins have no web login at all while OIDC is on.
+- **`OIDC_ENABLE_LEGACY_LOGIN=true`** (setting `enableLegacyLogin`) to keep the
+  `/login/legacy` emergency login. Without it, local admins have no web login at
+  all while OIDC is on. A settings file loaded through `OVERLEAF_CONFIG` that sets
+  `enableLegacyLogin` explicitly still wins over the environment variable.
 - **`https` issuer.** `openid-client` refuses to talk to a plain `http` issuer
   (`OAUTH_HTTP_REQUEST_FORBIDDEN`). An internal provider URL such as
   `http://authentik:9000/...` therefore does not work; use its https URL (the
@@ -145,7 +144,7 @@ registered at the provider exactly.
   swapped, `openid-client` gets jose 4 and fails at runtime.
 - **Create the first local admin before exposing an OIDC-only instance.** Launchpad's
   `POST /launchpad/register_admin` stays open while no admin exists, so anyone who can
-  reach it first could create one. That admin (with `enableLegacyLogin`) logs in at
+  reach it first could create one. That admin (with `OIDC_ENABLE_LEGACY_LOGIN=true`) logs in at
   `/login/legacy` and bypasses the group check entirely.
 - The module's `index.mjs` reads the settings at startup to register routes, so
   changing OIDC settings needs a restart.
@@ -296,7 +295,7 @@ conflict (rule 4); use a new id instead.
 | 403 "account conflict" | The email or the `sub` is already linked to a different identity under this provider id. An admin must resolve it (remove the stale link or use a new `OIDC_PROVIDER_ID`) |
 | 403 with no email | The token has no `email` claim: add the `email` scope |
 | `POST /login` returns 403 | Intended while OIDC is on. Use the button, or `/login/legacy` as a local admin |
-| `/login/legacy` is a 404 | `enableLegacyLogin` is not set |
+| `/login/legacy` is a 404 | `OIDC_ENABLE_LEGACY_LOGIN` is not `true` (or a settings file sets `enableLegacyLogin: false`) |
 | Admin cannot use `/login/legacy` | The account's `isAdmin` flag is not true, or the account has no local password (OIDC-created) |
 | Lost password, OIDC on | Reset at the provider; for a local admin use the server scripts, the web reset is blocked |
 

@@ -387,6 +387,11 @@ module.exports = {
     passwordUrl: process.env.OIDC_PASSWORD_URL,
     assumeEmailVerified: process.env.OIDC_ASSUME_EMAIL_VERIFIED === 'true',
   },
+  // Exposes the password form at /login/legacy (only users with
+  // isAdmin === true may pass while OIDC is on). Off unless explicitly set to
+  // 'true'; a settings file (OVERLEAF_CONFIG) that sets enableLegacyLogin
+  // still overrides this default.
+  enableLegacyLogin: process.env.OIDC_ENABLE_LEGACY_LOGIN === 'true',
   adminRolesEnabled: false,
   blockCrossOriginRequests: process.env.BLOCK_CROSS_ORIGIN_REQUESTS === 'true',
   allowedOrigins: (process.env.ALLOWED_ORIGINS || siteUrl).split(','),

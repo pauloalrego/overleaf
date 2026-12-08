@@ -57,6 +57,50 @@ describe('settings.defaults', function () {
     expect(settings.textExtensions).to.include('xyz')
   })
 
+  describe('enableLegacyLogin', function () {
+    const original = process.env.OIDC_ENABLE_LEGACY_LOGIN
+
+    afterEach(function () {
+      if (original === undefined) {
+        delete process.env.OIDC_ENABLE_LEGACY_LOGIN
+      } else {
+        process.env.OIDC_ENABLE_LEGACY_LOGIN = original
+      }
+      clearSettingsCache()
+    })
+
+    function loadDefaults(value) {
+      if (value === undefined) {
+        delete process.env.OIDC_ENABLE_LEGACY_LOGIN
+      } else {
+        process.env.OIDC_ENABLE_LEGACY_LOGIN = value
+      }
+      clearSettingsCache()
+      return require('../../../../config/settings.defaults.js')
+    }
+
+    it('is off when OIDC_ENABLE_LEGACY_LOGIN is unset', function () {
+      expect(loadDefaults(undefined).enableLegacyLogin).to.equal(false)
+    })
+
+    it('is on when OIDC_ENABLE_LEGACY_LOGIN is "true"', function () {
+      expect(loadDefaults('true').enableLegacyLogin).to.equal(true)
+    })
+
+    it('is off for any other value', function () {
+      for (const value of ['', 'false', '1', 'TRUE', 'yes']) {
+        expect(loadDefaults(value).enableLegacyLogin).to.equal(false)
+      }
+    })
+
+    it('can still be overridden by a settings file', function () {
+      const defaults = loadDefaults('true')
+      expect(
+        defaults.mergeWith({ enableLegacyLogin: false }).enableLegacyLogin
+      ).to.equal(false)
+    })
+  })
+
   it('generates pricings with same structures', function () {
     const settingsOverridesSaas = require('../../../../config/settings.overrides.saas.js')
     const { localizedPlanPricing } = settingsOverridesSaas
