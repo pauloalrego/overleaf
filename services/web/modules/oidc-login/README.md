@@ -386,3 +386,11 @@ docker exec oidc-test-mongo mongosh --quiet --eval 'db.getSiblingDB("sharelatex"
   fake OIDC provider on port 23999 (https, self-signed; the test relaxes TLS
   verification for its own process) and uses
   `test/acceptance/config/settings.test.js` to enable OIDC for this module's run only.
+
+### CI
+
+The fork's GitHub Actions workflow (`.github/workflows/ci.yml`) runs the format,
+lint, unit and acceptance checks for this module, the lockfile check and the
+`deploy/` compose validation. The configuration lives in `.github/lint/`; its
+README lists the exact commands to run each check locally and what is
+deliberately not covered.
