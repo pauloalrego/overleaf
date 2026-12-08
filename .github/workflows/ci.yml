@@ -1,0 +1,210 @@
+# CI for this fork. The public Overleaf repository ships no CI and no lint or
+# format configuration, so everything here only covers what the fork adds:
+# the OIDC login module, the deployment files and the small core patches that
+# wire the module in. See .github/lint/README.md for what is (not) covered and
+# for the exact commands to run each check locally.
+name: CI
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+  YARN_ENABLE_TELEMETRY: "0"
+
+jobs:
+  # Gate for the Yarn-based jobs. `yarn install --immutable` cannot be used:
+  # the public yarn.lock is a snapshot of upstream's private monorepo and
+  # fails that check even on an untouched upstream checkout. This job resolves
+  # the lockfile without fetching or linking packages (fast) and verifies that
+  # every entry this branch added or changed is exactly what Yarn produces.
+  # Each downstream job still installs for itself (a PnP install is a
+  # per-checkout artifact with absolute paths; it is not shareable), restoring
+  # the offline cache so only the link step costs time.
+  lockfile:
+    name: lockfile
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Find the upstream merge base
+        id: base
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            base_ref="$PR_BASE_SHA"
+          else
+            base_ref="origin/main"
+          fi
+          base=$(git merge-base HEAD "$base_ref")
+          echo "Comparing yarn.lock against $base"
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve the lockfile (no fetch of tarballs, no link)
+        run: yarn install --mode=update-lockfile
+
+      - name: Check this branch's yarn.lock changes against the resolution
+        env:
+          BASE_SHA: ${{ steps.base.outputs.sha }}
+        run: node .github/lint/check-lockfile.mjs "$BASE_SHA"
+
+  format:
+    name: format (prettier)
+    needs: lockfile
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-yarn
+      - name: prettier --check on the fork-owned paths
+        run: |
+          grep -v -E '^\s*(#|$)' .github/lint/format-paths.txt \
+            | xargs yarn prettier --config .github/lint/prettierrc.json --check
+
+  lint:
+    name: lint (eslint)
+    needs: lockfile
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-yarn
+      - name: eslint on the fork-owned files
+        run: yarn eslint -c .github/lint/eslint.config.mjs --max-warnings 0 .
+
+  # Only suites this fork owns or touches. The whole services/web unit tree is
+  # deliberately not run: it has failures unrelated to this fork (see
+  # .github/lint/README.md) and its *.sequential suites need MongoDB.
+  unit:
+    name: unit (vitest)
+    needs: lockfile
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-yarn
+      - name: vitest on the OIDC module and the related core suites
+        working-directory: services/web
+        run: |
+          # User/UserAuditLogHandler has a failure that also exists upstream.
+          user_tests=$(find test/unit/src/User -name '*.test.mjs' \
+            ! -name 'UserAuditLogHandler*' ! -name '*.sequential.test.mjs')
+          # shellcheck disable=SC2086
+          yarn vitest run \
+            modules/oidc-login \
+            test/unit/src/PasswordReset \
+            test/unit/src/infrastructure/Features.test.mjs \
+            $user_tests
+
+  acceptance-oidc:
+    name: acceptance (OIDC module)
+    needs: lockfile
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      redis:
+        image: redis:6.2
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      # MongoDB must run as a replica set (transactions). A service container
+      # cannot receive --replSet or run rs.initiate, so it is started here.
+      - name: Start MongoDB as a single-node replica set
+        run: |
+          docker run -d --name mongo --network host mongo:8.0 \
+            --replSet overleaf --bind_ip 127.0.0.1 --port 27017
+          for _ in $(seq 1 60); do
+            docker exec mongo mongosh --quiet --eval 'db.adminCommand({ping: 1}).ok' \
+              > /dev/null 2>&1 && break
+            sleep 2
+          done
+          docker exec mongo mongosh --quiet --eval \
+            'rs.initiate({_id: "overleaf", members: [{_id: 0, host: "127.0.0.1:27017"}]})'
+          for _ in $(seq 1 60); do
+            primary=$(docker exec mongo mongosh --quiet --eval 'db.hello().isWritablePrimary' || true)
+            [ "$primary" = "true" ] && exit 0
+            sleep 2
+          done
+          echo "MongoDB did not become primary" >&2
+          docker logs mongo | tail -50
+          exit 1
+
+      # Full install (with build scripts): the app needs its native modules.
+      - uses: ./.github/actions/setup-yarn
+        with:
+          skip-build: "false"
+
+      - name: Run the module acceptance tests
+        working-directory: services/web
+        env:
+          MONGO_CONNECTION_STRING: mongodb://127.0.0.1:27017/test-overleaf?directConnection=true
+          REDIS_HOST: 127.0.0.1
+          OVERLEAF_APP: server-ce
+          NODE_ENV: test
+          # The fake identity provider uses a self-signed certificate; the
+          # test sets NODE_TLS_REJECT_UNAUTHORIZED itself and restores it.
+          OVERLEAF_CONFIG: ${{ github.workspace }}/services/web/modules/oidc-login/test/acceptance/config/settings.test.js
+          BASE_CONFIG: ${{ github.workspace }}/services/web/test/acceptance/config/settings.test.server-ce.js
+        run: |
+          yarn mocha --recursive --timeout 25000 --exit \
+            --require test/acceptance/bootstrap.js \
+            modules/oidc-login/test/acceptance
+
+  # `docker compose config` only renders and validates the files; nothing is
+  # started or pulled.
+  deploy-config:
+    name: deploy (compose config)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: deploy
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: docker-compose.yml with the test environment
+        run: docker compose --env-file test/test.env -f docker-compose.yml config --quiet
+
+      - name: docker-compose.yml with the Keycloak override
+        env:
+          KEYCLOAK_CERT_DIR: ${{ runner.temp }}/keycloak-certs
+        run: |
+          docker compose --env-file test/test.env --env-file test/keycloak.env \
+            -f docker-compose.yml -f test/docker-compose.keycloak.yml config --quiet
+
+      - name: Required variables are enforced
+        run: |
+          if docker compose -f docker-compose.yml config --quiet 2> missing.txt; then
+            echo "compose accepted an empty environment" >&2
+            exit 1
+          fi
+          grep -q 'OVERLEAF_SESSION_SECRET is missing a value' missing.txt

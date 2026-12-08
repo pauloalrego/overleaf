@@ -1,0 +1,48 @@
+name: Set up Yarn workspace
+description: >-
+  Install Node 24, enable Corepack (Yarn 4 from the packageManager field),
+  restore the Yarn offline cache and run `yarn install` (Plug'n'Play).
+
+inputs:
+  skip-build:
+    description: >-
+      Pass --mode=skip-build (do not run package build scripts / native
+      builds). Enough for format, lint and the unit tests.
+    required: false
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+
+    - name: Enable Corepack
+      shell: bash
+      run: corepack enable
+
+    # enableGlobalCache is false: packages are zipped into .yarn/cache of the
+    # checkout. Key on the lockfile; fall back to the newest cache of any
+    # lockfile (Yarn only fetches what is missing).
+    - uses: actions/cache@v4
+      with:
+        path: .yarn/cache
+        key: yarn-cache-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+        restore-keys: |
+          yarn-cache-${{ runner.os }}-
+
+    # Not `--immutable`: the public repository's yarn.lock carries ~330 entries
+    # that Yarn prunes, so even upstream's own checkout fails that check. The
+    # `lockfile` job verifies this branch's lockfile changes instead.
+    - name: yarn install
+      shell: bash
+      env:
+        SKIP_BUILD: ${{ inputs.skip-build }}
+        YARN_ENABLE_TELEMETRY: "0"
+      run: |
+        if [ "$SKIP_BUILD" = "true" ]; then
+          yarn install --mode=skip-build
+        else
+          yarn install
+        fi
