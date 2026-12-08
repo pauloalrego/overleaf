@@ -82,7 +82,7 @@ privileges at start.
 ## Requirements
 
 - Docker Engine with Compose v2 (tested with Docker 29.5 / Compose 5.1).
-- **Build host: at least 8 GB of RAM available to Docker** (see
+- **Build host: about 6 GB of RAM available to Docker** (see
   [Build](#build)). Runtime: about 2 GB for small instances, more for heavy
   compiles.
 - On x86-64, MongoDB 8 needs a CPU with AVX.
@@ -126,12 +126,14 @@ Dockerfile, so nothing has to be copied into the repository root (upstream's
 parsers, `.env` files, `deploy/`, notes) never reach the image. The context sent
 is about 75 MB.
 
-**Memory.** The application build runs `yarn install` and a production webpack
-build of the editor inside the build container. On a Docker Desktop VM with
-4 GB of RAM (8 CPUs) the build was killed by the kernel (`cannot allocate
-memory`) during webpack (and once already during `yarn install`); upstream's
-Dockerfile offers no knob to reduce this. Build on a machine with 8 GB or more
-for Docker, then either run it there or move the image (`docker save | ssh host
+**Memory, size and time.** The application build runs `yarn install` and a
+production webpack build of the editor inside the build container. With a
+Docker Desktop VM of 5.8 GB (8 CPUs) it succeeded: about 6 minutes with the base
+image already built (about 5 of them in the yarn + webpack step), image size
+3.2 GB. With 3.9 GB the kernel killed it (`cannot allocate memory`) during
+webpack, once already during `yarn install`; upstream's Dockerfile offers no
+knob to reduce this. Give Docker at least about 6 GB, then either run the image
+on the build host or move the image (`docker save | ssh host
 docker load`, or push to a private registry). The image architecture follows the
 build host: an image built on Apple Silicon (arm64) does not run on an x86-64
 server; build on the server, or use `--platform linux/amd64` (slow under
@@ -371,38 +373,52 @@ create the local admin through the launchpad (`admin@example.com`, password as
 in `smoke-test.mjs`). Test users: `alice` (in group), `bob` (not in group);
 passwords in the module README.
 
+Keycloak's `start-dev` database lives inside its container, so re-creating it
+re-imports the realm. The test realm pins the users' IDs, so their `sub` stays
+the same and already-linked Overleaf users keep working (without fixed IDs
+Overleaf would correctly refuse them as an identity conflict).
+
 ## What was verified
 
-Verified on Docker Desktop 29.5 (arm64, 4 GB VM), December 2026:
+Verified on Docker Desktop 29.5 (arm64, 8 CPUs), December 2026, with the
+application image built from this branch by `build.sh` (5.8 GB VM):
 
 - `docker compose config` for the main file and with the Keycloak override;
   required-variable errors; unset variables are not passed to the container.
 - The build-context filter: excluded paths are absent from the context
   (`.git`, `.yarn/cache`, `node_modules`, `public/js`, generated parsers,
   `deploy/`, notes), the context is about 75 MB.
-- Base image build (`server-ce/Dockerfile-base`, native arm64): about 2 min, 1.1 GB.
-- MongoDB/Redis: replica set initiated on first boot, healthy again after
-  restart and after container re-creation, data kept; no published ports; the
-  backend network has no outbound access.
-- The compose mechanics of the `overleaf` service, using upstream's published
-  `sharelatex/sharelatex:6.1.0` image as a stand-in (amd64 under emulation,
-  **without** this fork's changes): healthy with `no-new-privileges` and
-  `init: false`, `/status` and `/login` answer, admin creation through the
-  launchpad, the `create-user.mjs` command above, login, and persistence across
-  `down`/`up`.
-- The backup/restore commands: `mongodump`/`mongorestore` round trip through
-  `docker compose exec -T`, and the `tar` of a volume and its extraction into an
-  emptied volume (with test data, not a full Overleaf instance).
-- Keycloak override plumbing: Keycloak healthy, the issuer is identical from the
-  host and from inside the Overleaf container, TLS trust works through
-  `NODE_EXTRA_CA_CERTS` (and fails without it), the realm accepts the test
-  redirect URI.
+- Builds: base image about 2 min and 1.1 GB; application image about 6 min
+  (base cached) and 3.2 GB. `build.sh` in its `auto`, `build` (with
+  `--texlive-mirror`) and `skip` modes.
+- Clean start of the three services: all healthy (Overleaf about 20-30 s after
+  MongoDB/Redis), MongoDB replica set initiated on first boot, no published
+  database ports, no outbound access from the backend network,
+  `no-new-privileges` and `init: false` with `my_init` as PID 1.
+- Without OIDC (`test/smoke-test.mjs plain`): `/status` and `/login` answer,
+  admin created through the launchpad logs in at `/login` and, with
+  `OIDC_ENABLE_LEGACY_LOGIN=true`, at `/login/legacy`. With the variable unset
+  the legacy route does not exist (anonymous `GET /login/legacy` falls through
+  to a redirect to `/login`).
+- With the Keycloak override (`test/smoke-test.mjs oidc`): the login page shows
+  the "Sign in with Keycloak" button (also checked in a browser); alice (group
+  member) is sent to Keycloak, back to the callback and lands on `/project`
+  with a new account linked under `keycloak` and no local password; bob (not in
+  the group) gets 403 and no session or account; the admin logs in at
+  `/login/legacy`; `POST /login` is refused with 403;
+  `/user/password/reset` redirects to `OIDC_PASSWORD_URL`. The OIDC router is
+  registered at startup (`Init OIDC login router`, debug log level).
+- TLS: the issuer is identical from the host and from inside the container;
+  Overleaf trusts the test certificate through `NODE_EXTRA_CA_CERTS` (and
+  refuses it without).
+- Persistence: after `restart` and after a full `down`/`up` (all containers
+  re-created, Keycloak included) the admin and alice still log in, and no
+  duplicate user is created.
+- The `create-user.mjs` command (with the upstream 6.1.0 image) and the
+  backup/restore commands (`mongodump`/`mongorestore` round trip, volume
+  `tar` and extraction, with test data).
 
-Not verified: the application image of this fork could not be built on the
-4 GB test VM (out of memory during webpack), so the OIDC login of this fork
-inside the container (alice/bob, `/login/legacy`, `POST /login` refusal, reset
-redirect), `OIDC_ENABLE_LEGACY_LOGIN` inside the container, the image size and
-the build time are untested. Run `deploy/test/keycloak-test.sh up` and
-`node deploy/test/smoke-test.mjs oidc` on a build host with enough memory.
-Also not verified: the reverse proxy snippets, S3 storage, SMTP and the TeX
-Live extension example.
+Not verified: the reverse proxy snippets (TLS, `OVERLEAF_SECURE_COOKIE`,
+real-time WebSockets through a proxy), editing and compiling a project, S3
+storage, SMTP, the TeX Live extension example, an amd64 build, and a cold build
+without any cache.

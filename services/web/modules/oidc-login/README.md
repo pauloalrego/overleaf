@@ -296,7 +296,7 @@ conflict (rule 4); use a new id instead.
 | 403 "account conflict" | The email or the `sub` is already linked to a different identity under this provider id. An admin must resolve it (remove the stale link or use a new `OIDC_PROVIDER_ID`) |
 | 403 with no email | The token has no `email` claim: add the `email` scope |
 | `POST /login` returns 403 | Intended while OIDC is on. Use the button, or `/login/legacy` as a local admin |
-| `/login/legacy` is a 404 | `OIDC_ENABLE_LEGACY_LOGIN` is not `true` (or a settings file sets `enableLegacyLogin: false`) |
+| `/login/legacy` redirects to `/login` instead of showing the form | The route does not exist: `OIDC_ENABLE_LEGACY_LOGIN` is not `true` (or a settings file sets `enableLegacyLogin: false`) |
 | Admin cannot use `/login/legacy` | The account's `isAdmin` flag is not true, or the account has no local password (OIDC-created) |
 | Lost password, OIDC on | Reset at the provider; for a local admin use the server scripts, the web reset is blocked |
 
