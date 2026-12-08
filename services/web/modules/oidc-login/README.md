@@ -83,14 +83,14 @@ that feature is on, the primary address needs `confirmedAt` too.
 
 ### Password routes while OIDC is on
 
-| Route | Behaviour |
-| --- | --- |
-| `GET /login` | Shows only the provider button |
-| `POST /login` | Always 403, before any password check |
-| `GET/POST /login/legacy` | Password form for local admins only (see below) |
-| `GET /user/password/reset`, `GET /user/password/set` | 302 to `OIDC_PASSWORD_URL` (http/https only), or to `/login` when unset |
-| `POST /user/password/reset`, `POST /user/password/set` | 403 JSON |
-| Settings page | The password section shows a link to `OIDC_PASSWORD_URL` (hidden when unset) |
+| Route                                                  | Behaviour                                                                    |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `GET /login`                                           | Shows only the provider button                                               |
+| `POST /login`                                          | Always 403, before any password check                                        |
+| `GET/POST /login/legacy`                               | Password form for local admins only (see below)                              |
+| `GET /user/password/reset`, `GET /user/password/set`   | 302 to `OIDC_PASSWORD_URL` (http/https only), or to `/login` when unset      |
+| `POST /user/password/reset`, `POST /user/password/set` | 403 JSON                                                                     |
+| Settings page                                          | The password section shows a link to `OIDC_PASSWORD_URL` (hidden when unset) |
 
 In addition, the `preFinishLogin` hook refuses any password-based login of a
 non-admin whatever the route (audit methods `Password login` and
@@ -109,19 +109,19 @@ Set these as environment variables of the `web` process (in the CE container, th
 `overleaf` service, with every variable documented in `deploy/.env.example`). The feature is on when `OIDC_ISSUER` and `OIDC_CLIENT_ID`
 are both set.
 
-| Variable | Meaning | Default |
-| --- | --- | --- |
-| `OIDC_ISSUER` | Issuer URL (must be `https`); discovery at `<issuer>/.well-known/openid-configuration` | none (required) |
-| `OIDC_CLIENT_ID` | Client ID | none (required) |
-| `OIDC_CLIENT_SECRET` | Client secret (confidential client). Keep it out of git | none (required) |
-| `OIDC_PROVIDER_ID` | Value stored in `thirdPartyIdentifiers.providerId` | `oidc` |
-| `OIDC_PROVIDER_NAME` | Label of the login button | `SSO` |
-| `OIDC_SCOPES` | Requested scopes, space separated | `openid profile email` |
-| `OIDC_GROUPS_CLAIM` | Claim holding the user's groups | `groups` |
-| `OIDC_REQUIRED_GROUP` | Group required to sign in (leading `/` ignored) | unset: no group check, startup warning |
-| `OIDC_PASSWORD_URL` | Where "change password" and the reset page point | unset: link hidden, reset redirects to `/login` |
-| `OIDC_ASSUME_EMAIL_VERIFIED` | Treat a missing or false `email_verified` as true | `false` |
-| `OIDC_ENABLE_LEGACY_LOGIN` | `true` turns on `enableLegacyLogin`: the `/login/legacy` password form for local admins (see below). Any other value: off | `false` |
+| Variable                     | Meaning                                                                                                                   | Default                                         |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `OIDC_ISSUER`                | Issuer URL (must be `https`); discovery at `<issuer>/.well-known/openid-configuration`                                    | none (required)                                 |
+| `OIDC_CLIENT_ID`             | Client ID                                                                                                                 | none (required)                                 |
+| `OIDC_CLIENT_SECRET`         | Client secret (confidential client). Keep it out of git                                                                   | none (required)                                 |
+| `OIDC_PROVIDER_ID`           | Value stored in `thirdPartyIdentifiers.providerId`                                                                        | `oidc`                                          |
+| `OIDC_PROVIDER_NAME`         | Label of the login button                                                                                                 | `SSO`                                           |
+| `OIDC_SCOPES`                | Requested scopes, space separated                                                                                         | `openid profile email`                          |
+| `OIDC_GROUPS_CLAIM`          | Claim holding the user's groups                                                                                           | `groups`                                        |
+| `OIDC_REQUIRED_GROUP`        | Group required to sign in (leading `/` ignored)                                                                           | unset: no group check, startup warning          |
+| `OIDC_PASSWORD_URL`          | Where "change password" and the reset page point                                                                          | unset: link hidden, reset redirects to `/login` |
+| `OIDC_ASSUME_EMAIL_VERIFIED` | Treat a missing or false `email_verified` as true                                                                         | `false`                                         |
+| `OIDC_ENABLE_LEGACY_LOGIN`   | `true` turns on `enableLegacyLogin`: the `/login/legacy` password form for local admins (see below). Any other value: off | `false`                                         |
 
 The redirect URI is `<SITE_URL>/auth/oidc/callback`, where the site URL is
 `OVERLEAF_SITE_URL` in the CE image (`siteUrl` setting). It must match what is
@@ -153,7 +153,7 @@ registered at the provider exactly.
 ## Security notes and operational caveats
 
 1. **Audit existing accounts before enabling OIDC.** With registration closed, an
-   unconfirmed *primary* address is trusted for linking. Before OIDC is on, a local
+   unconfirmed _primary_ address is trusted for linking. Before OIDC is on, a local
    user could have changed their primary address to a colleague's not-yet-registered
    address; that colleague's first OIDC login would then link to (and enter) the
    other user's account. List accounts whose primary email has no `confirmedAt` or
@@ -194,21 +194,21 @@ ID token (or userinfo) under the claim named by `OIDC_GROUPS_CLAIM`.
 
 ### Authentik
 
-1. **Provider**: Applications > Providers > Create > *OAuth2/OpenID Provider*.
-   Client type *Confidential*. Note the client ID and secret. Add the redirect URI
+1. **Provider**: Applications > Providers > Create > _OAuth2/OpenID Provider_.
+   Client type _Confidential_. Note the client ID and secret. Add the redirect URI
    `<SITE_URL>/auth/oidc/callback` (strict match). Signing key: any RS256 key.
-2. **Scopes**: in the provider's *Advanced protocol settings > Scopes* select the
+2. **Scopes**: in the provider's _Advanced protocol settings > Scopes_ select the
    default `email` and `profile` mappings plus a mapping that emits the groups claim.
    Some Authentik versions already emit `groups` in the default `profile` mapping; if
-   yours does not, create a *Scope mapping* with scope name `groups` and expression
+   yours does not, create a _Scope mapping_ with scope name `groups` and expression
    `return {"groups": [group.name for group in request.user.ak_groups.all()]}`
    and select it. Check the claims with the provider's token preview. Set
    `OIDC_SCOPES="openid profile email groups"`.
 3. **Application**: Applications > Create, name `Overleaf`, slug e.g. `overleaf`,
    provider = the one above.
 4. **Group policy**: create the group `overleaf` (Directory > Groups), add the allowed
-   users, then on the application's *Policy / Group / User bindings* tab bind a
-   *group* binding for `overleaf`. Authentik then denies everyone else before
+   users, then on the application's _Policy / Group / User bindings_ tab bind a
+   _group_ binding for `overleaf`. Authentik then denies everyone else before
    Overleaf sees them, and Overleaf checks the claim again.
 5. **`email_verified`**: if your provider reports `email_verified: false` or omits
    it, either create a custom `email` scope mapping returning
@@ -241,16 +241,16 @@ ID token (or userinfo) under the claim named by `OIDC_GROUPS_CLAIM`.
 
 ### Keycloak
 
-1. **Client**: Clients > Create client, type *OpenID Connect*, Client ID `overleaf`.
-   Client authentication *On* (confidential), Authentication flow: *Standard flow*
-   only. Valid redirect URI `<SITE_URL>/auth/oidc/callback`. Under *Advanced*, set
-   *Proof Key for Code Exchange Code Challenge Method* to `S256`. Copy the secret
-   from the *Credentials* tab.
+1. **Client**: Clients > Create client, type _OpenID Connect_, Client ID `overleaf`.
+   Client authentication _On_ (confidential), Authentication flow: _Standard flow_
+   only. Valid redirect URI `<SITE_URL>/auth/oidc/callback`. Under _Advanced_, set
+   _Proof Key for Code Exchange Code Challenge Method_ to `S256`. Copy the secret
+   from the _Credentials_ tab.
 2. **Groups**: create a group `overleaf` and add users. Under the client's
-   *Client scopes > overleaf-dedicated > Add mapper > By configuration > Group
-   Membership*: Name `groups`, Token Claim Name `groups`, *Full group path* **off**
+   _Client scopes > overleaf-dedicated > Add mapper > By configuration > Group
+   Membership_: Name `groups`, Token Claim Name `groups`, _Full group path_ **off**
    (values like `overleaf`) or on (values like `/overleaf`, which the module also
-   matches), *Add to ID token* On, *Add to userinfo* On.
+   matches), _Add to ID token_ On, _Add to userinfo_ On.
 3. `email_verified` is emitted natively; leave `OIDC_ASSUME_EMAIL_VERIFIED` unset.
 4. **Overleaf**:
 
@@ -286,19 +286,19 @@ conflict (rule 4); use a new id instead.
 
 ## Troubleshooting
 
-| Symptom | Likely cause |
-| --- | --- |
-| Login page shows the password form, no button | `OIDC_ISSUER` or `OIDC_CLIENT_ID` is not set in the web process, or the process was not restarted |
-| 502 error page right after clicking the button | Discovery failed: wrong issuer URL, issuer not `https` (`OAUTH_HTTP_REQUEST_FORBIDDEN`), provider unreachable or its certificate not trusted. See the web logs (`failed to start OIDC login`) |
-| 400 after returning from the provider | State mismatch or lost session (cookie blocked, `SameSite`/proxy issue, second tab), provider returned an error, or token validation failed: redirect URI mismatch, wrong client secret, clock skew, issuer in the token differs from `OIDC_ISSUER` (trailing slash!), missing nonce. Logs: `OIDC login rejected` with the cause |
-| 403 "group required" for a valid user | The groups claim is missing in the token (scope mapping/mapper not attached, `groups` missing from `OIDC_SCOPES`), `OIDC_GROUPS_CLAIM` differs from the real claim name, or group name differs in case or spelling. Log line `OIDC login rejected: group missing` |
-| 403 "email not verified" | Provider sent `email_verified: false` or no claim; or the local account holds the address unconfirmed as a secondary address (or, on open-registration builds, as primary). Fix the provider mapping, `OIDC_ASSUME_EMAIL_VERIFIED`, or confirm the address locally |
-| 403 "account conflict" | The email or the `sub` is already linked to a different identity under this provider id. An admin must resolve it (remove the stale link or use a new `OIDC_PROVIDER_ID`) |
-| 403 with no email | The token has no `email` claim: add the `email` scope |
-| `POST /login` returns 403 | Intended while OIDC is on. Use the button, or `/login/legacy` as a local admin |
-| `/login/legacy` redirects to `/login` instead of showing the form | The route does not exist: `OIDC_ENABLE_LEGACY_LOGIN` is not `true` (or a settings file sets `enableLegacyLogin: false`) |
-| Admin cannot use `/login/legacy` | The account's `isAdmin` flag is not true, or the account has no local password (OIDC-created) |
-| Lost password, OIDC on | Reset at the provider; for a local admin use the server scripts, the web reset is blocked |
+| Symptom                                                           | Likely cause                                                                                                                                                                                                                                                                                                                     |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Login page shows the password form, no button                     | `OIDC_ISSUER` or `OIDC_CLIENT_ID` is not set in the web process, or the process was not restarted                                                                                                                                                                                                                                |
+| 502 error page right after clicking the button                    | Discovery failed: wrong issuer URL, issuer not `https` (`OAUTH_HTTP_REQUEST_FORBIDDEN`), provider unreachable or its certificate not trusted. See the web logs (`failed to start OIDC login`)                                                                                                                                    |
+| 400 after returning from the provider                             | State mismatch or lost session (cookie blocked, `SameSite`/proxy issue, second tab), provider returned an error, or token validation failed: redirect URI mismatch, wrong client secret, clock skew, issuer in the token differs from `OIDC_ISSUER` (trailing slash!), missing nonce. Logs: `OIDC login rejected` with the cause |
+| 403 "group required" for a valid user                             | The groups claim is missing in the token (scope mapping/mapper not attached, `groups` missing from `OIDC_SCOPES`), `OIDC_GROUPS_CLAIM` differs from the real claim name, or group name differs in case or spelling. Log line `OIDC login rejected: group missing`                                                                |
+| 403 "email not verified"                                          | Provider sent `email_verified: false` or no claim; or the local account holds the address unconfirmed as a secondary address (or, on open-registration builds, as primary). Fix the provider mapping, `OIDC_ASSUME_EMAIL_VERIFIED`, or confirm the address locally                                                               |
+| 403 "account conflict"                                            | The email or the `sub` is already linked to a different identity under this provider id. An admin must resolve it (remove the stale link or use a new `OIDC_PROVIDER_ID`)                                                                                                                                                        |
+| 403 with no email                                                 | The token has no `email` claim: add the `email` scope                                                                                                                                                                                                                                                                            |
+| `POST /login` returns 403                                         | Intended while OIDC is on. Use the button, or `/login/legacy` as a local admin                                                                                                                                                                                                                                                   |
+| `/login/legacy` redirects to `/login` instead of showing the form | The route does not exist: `OIDC_ENABLE_LEGACY_LOGIN` is not `true` (or a settings file sets `enableLegacyLogin: false`)                                                                                                                                                                                                          |
+| Admin cannot use `/login/legacy`                                  | The account's `isAdmin` flag is not true, or the account has no local password (OIDC-created)                                                                                                                                                                                                                                    |
+| Lost password, OIDC on                                            | Reset at the provider; for a local admin use the server scripts, the web reset is blocked                                                                                                                                                                                                                                        |
 
 ## Manual verification checklist
 
@@ -359,11 +359,11 @@ MONGO_CONNECTION_STRING='mongodb://127.0.0.1:27017/sharelatex?directConnection=t
 Open http://127.0.0.1:3000/login and click "Sign in with Keycloak". The browser warns
 about Keycloak's self-signed certificate (`https://127.0.0.1:8443`): accept it once.
 
-| User | Password | Expected |
-| --- | --- | --- |
-| `alice` | `test-only-alice-pw` | in group `overleaf`: signs in, account created |
-| `bob` | `test-only-bob-pw` | not in the group: 403 page |
-| `carol` | `test-only-carol-pw` | in group, email not verified: account created unconfirmed |
+| User                | Password                  | Expected                                                              |
+| ------------------- | ------------------------- | --------------------------------------------------------------------- |
+| `alice`             | `test-only-alice-pw`      | in group `overleaf`: signs in, account created                        |
+| `bob`               | `test-only-bob-pw`        | not in the group: 403 page                                            |
+| `carol`             | `test-only-carol-pw`      | in group, email not verified: account created unconfirmed             |
 | `admin@example.com` | `test-only-admin-pw-1234` | local admin: password form at http://127.0.0.1:3000/login/legacy only |
 
 Keycloak admin console: https://127.0.0.1:8443 (`admin` / `admin`). The web log is

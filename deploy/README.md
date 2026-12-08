@@ -5,14 +5,14 @@ Production-minded deployment of this repository's Overleaf Community Edition
 with MongoDB and Redis. The identity provider is not part of it: any
 standards-compliant OIDC provider works through the `OIDC_*` variables.
 
-| File | Purpose |
-| --- | --- |
-| `docker-compose.yml` | `overleaf`, `mongo`, `redis` services, volumes, networks, healthchecks |
-| `.env.example` | Every supported variable, grouped and commented. Copy to `.env` |
-| `build.sh` | Builds the base and the application image from this checkout |
-| `mongo/init-replica-set.js` | MongoDB healthcheck that also initiates the replica set |
-| `../server-ce/Dockerfile.dockerignore` | Build-context filter used by `build.sh` and `docker compose build` |
-| `test/` | Test-only Keycloak override, test env files and a smoke test (see [Testing](#testing-with-keycloak)) |
+| File                                   | Purpose                                                                                              |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `docker-compose.yml`                   | `overleaf`, `mongo`, `redis` services, volumes, networks, healthchecks                               |
+| `.env.example`                         | Every supported variable, grouped and commented. Copy to `.env`                                      |
+| `build.sh`                             | Builds the base and the application image from this checkout                                         |
+| `mongo/init-replica-set.js`            | MongoDB healthcheck that also initiates the replica set                                              |
+| `../server-ce/Dockerfile.dockerignore` | Build-context filter used by `build.sh` and `docker compose build`                                   |
+| `test/`                                | Test-only Keycloak override, test env files and a smoke test (see [Testing](#testing-with-keycloak)) |
 
 ## Architecture
 
@@ -54,12 +54,12 @@ standards-compliant OIDC provider works through the `OIDC_*` variables.
 
 ### Volumes
 
-| Volume | Mounted at | Contents | Back up? |
-| --- | --- | --- | --- |
-| `overleaf-data` | `/var/lib/overleaf` (overleaf) | project files, history blobs, uploads, compile cache/output | yes |
-| `mongo-data` | `/data/db` (mongo) | the database | yes (via `mongodump`) |
-| `mongo-config` | `/data/configdb` (mongo) | MongoDB config metadata | with the database |
-| `redis-data` | `/data` (redis) | AOF/RDB of Redis | optional, see below |
+| Volume          | Mounted at                     | Contents                                                    | Back up?              |
+| --------------- | ------------------------------ | ----------------------------------------------------------- | --------------------- |
+| `overleaf-data` | `/var/lib/overleaf` (overleaf) | project files, history blobs, uploads, compile cache/output | yes                   |
+| `mongo-data`    | `/data/db` (mongo)             | the database                                                | yes (via `mongodump`) |
+| `mongo-config`  | `/data/configdb` (mongo)       | MongoDB config metadata                                     | with the database     |
+| `redis-data`    | `/data` (redis)                | AOF/RDB of Redis                                            | optional, see below   |
 
 Named volumes are prefixed with the compose project name (default `overleaf_`).
 
@@ -336,18 +336,18 @@ a time, `featureCompatibilityVersion` steps).
 
 ### Troubleshooting
 
-| Symptom | Cause / fix |
-| --- | --- |
-| `docker compose` says `required variable ... is missing` | Fill in the REQUIRED block of `.env` |
-| `pull access denied for overleaf-custom/overleaf-base` | The base image does not exist locally: run `./build.sh` |
-| Build fails with `cannot allocate memory` / `Killed` | Not enough RAM for the build (see [Build](#build)) |
-| `overleaf` restarts in a loop, log shows "Missing required secrets" | `OVERLEAF_INVITE_TOKEN_SECRET` not set |
-| `overleaf` stays "starting" | First boot runs migrations; check `docker compose logs overleaf` and `/var/log/overleaf/web.log` |
-| `mongo` never healthy | `docker compose exec mongo mongosh --eval 'rs.status()'`; on x86-64 check the CPU has AVX |
-| Login loops back to the login page | `OVERLEAF_SECURE_COOKIE` set while the browser reaches the site over http, or the proxy does not send `X-Forwarded-Proto: https` |
-| Real-time editing does not connect | Proxy does not forward WebSocket upgrades for `/socket.io` |
-| Everyone logged out after re-creating the container | `OVERLEAF_SESSION_SECRET` changed |
-| OIDC: button missing, 502, 400, 403 | See the troubleshooting table in the oidc-login README |
+| Symptom                                                             | Cause / fix                                                                                                                      |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `docker compose` says `required variable ... is missing`            | Fill in the REQUIRED block of `.env`                                                                                             |
+| `pull access denied for overleaf-custom/overleaf-base`              | The base image does not exist locally: run `./build.sh`                                                                          |
+| Build fails with `cannot allocate memory` / `Killed`                | Not enough RAM for the build (see [Build](#build))                                                                               |
+| `overleaf` restarts in a loop, log shows "Missing required secrets" | `OVERLEAF_INVITE_TOKEN_SECRET` not set                                                                                           |
+| `overleaf` stays "starting"                                         | First boot runs migrations; check `docker compose logs overleaf` and `/var/log/overleaf/web.log`                                 |
+| `mongo` never healthy                                               | `docker compose exec mongo mongosh --eval 'rs.status()'`; on x86-64 check the CPU has AVX                                        |
+| Login loops back to the login page                                  | `OVERLEAF_SECURE_COOKIE` set while the browser reaches the site over http, or the proxy does not send `X-Forwarded-Proto: https` |
+| Real-time editing does not connect                                  | Proxy does not forward WebSocket upgrades for `/socket.io`                                                                       |
+| Everyone logged out after re-creating the container                 | `OVERLEAF_SESSION_SECRET` changed                                                                                                |
+| OIDC: button missing, 502, 400, 403                                 | See the troubleshooting table in the oidc-login README                                                                           |
 
 ## Testing with Keycloak
 

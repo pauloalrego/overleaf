@@ -94,14 +94,19 @@ class Browser {
 
 let failures = 0
 function check(name, condition, detail = '') {
-  console.log(`${condition ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`)
+  console.log(
+    `${condition ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`
+  )
   if (!condition) failures++
 }
 
 const csrfOf = html =>
   (html.match(/name="ol-csrfToken" content="([^"]+)"/) || [])[1]
 const decode = s =>
-  s.replace(/&amp;/g, '&').replace(/&#x3D;/g, '=').replace(/&quot;/g, '"')
+  s
+    .replace(/&amp;/g, '&')
+    .replace(/&#x3D;/g, '=')
+    .replace(/&quot;/g, '"')
 
 async function passwordLogin(path_) {
   const b = new Browser()
@@ -110,7 +115,11 @@ async function passwordLogin(path_) {
   const res = await b.request(path_, {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD, _csrf: csrf }),
+    body: JSON.stringify({
+      email: ADMIN_EMAIL,
+      password: ADMIN_PASSWORD,
+      _csrf: csrf,
+    }),
   })
   const project = await b.request('/project')
   return { page, res, project }
@@ -124,7 +133,8 @@ async function oidcLogin(username) {
   }
   const form = await b.request(start.location)
   const action = (form.text.match(/id="kc-form-login"[^>]*action="([^"]+)"/) ||
-    form.text.match(/action="([^"]+)"[^>]*id="kc-form-login"/) || [])[1]
+    form.text.match(/action="([^"]+)"[^>]*id="kc-form-login"/) ||
+    [])[1]
   if (!action) return { start, form }
   const submit = await b.request(decode(action), {
     method: 'POST',
@@ -135,7 +145,9 @@ async function oidcLogin(username) {
       credentialId: '',
     }).toString(),
   })
-  const callback = submit.location ? await b.request(submit.location) : undefined
+  const callback = submit.location
+    ? await b.request(submit.location)
+    : undefined
   const project = await b.request('/project')
   return { start, form, submit, callback, project }
 }
@@ -144,35 +156,84 @@ async function plainChecks() {
   const status = await new Browser().request('/status')
   check('GET /status is 200', status.status === 200, status.text.trim())
   const login = await new Browser().request('/login')
-  check('GET /login renders the password form', login.status === 200 && /type="password"/.test(login.text))
+  check(
+    'GET /login renders the password form',
+    login.status === 200 && /type="password"/.test(login.text)
+  )
   const legacy = await passwordLogin('/login/legacy')
-  check('admin logs in at /login/legacy (OIDC_ENABLE_LEGACY_LOGIN=true)', legacy.res.status === 200 && legacy.project.status === 200, `POST ${legacy.res.status}, /project ${legacy.project.status}`)
+  check(
+    'admin logs in at /login/legacy (OIDC_ENABLE_LEGACY_LOGIN=true)',
+    legacy.res.status === 200 && legacy.project.status === 200,
+    `POST ${legacy.res.status}, /project ${legacy.project.status}`
+  )
   const normal = await passwordLogin('/login')
-  check('admin logs in at /login (OIDC off)', normal.res.status === 200 && normal.project.status === 200, `POST ${normal.res.status}, /project ${normal.project.status}`)
+  check(
+    'admin logs in at /login (OIDC off)',
+    normal.res.status === 200 && normal.project.status === 200,
+    `POST ${normal.res.status}, /project ${normal.project.status}`
+  )
 }
 
 async function oidcChecks() {
   const login = await new Browser().request('/login')
-  check('GET /login shows the SSO button', login.status === 200 && /Keycloak/.test(login.text) && /\/auth\/oidc/.test(login.text))
+  check(
+    'GET /login shows the SSO button',
+    login.status === 200 &&
+      /Keycloak/.test(login.text) &&
+      /\/auth\/oidc/.test(login.text)
+  )
 
   const alice = await oidcLogin('alice')
-  check('alice: /auth/oidc redirects to the issuer', alice.start.status === 302, alice.start.location)
+  check(
+    'alice: /auth/oidc redirects to the issuer',
+    alice.start.status === 302,
+    alice.start.location
+  )
   check('alice: Keycloak login form', alice.form?.status === 200)
-  check('alice: Keycloak redirects to the callback', alice.submit?.location?.startsWith(`${SITE_URL}/auth/oidc/callback`), alice.submit?.location?.split('?')[0])
-  check('alice: callback redirects to /project', alice.callback?.status === 302 && new URL(alice.callback.location).pathname === '/project', `${alice.callback?.status} ${alice.callback?.location}`)
+  check(
+    'alice: Keycloak redirects to the callback',
+    alice.submit?.location?.startsWith(`${SITE_URL}/auth/oidc/callback`),
+    alice.submit?.location?.split('?')[0]
+  )
+  check(
+    'alice: callback redirects to /project',
+    alice.callback?.status === 302 &&
+      new URL(alice.callback.location).pathname === '/project',
+    `${alice.callback?.status} ${alice.callback?.location}`
+  )
   check('alice: /project is 200 (logged in)', alice.project?.status === 200)
 
   const bob = await oidcLogin('bob')
-  check('bob (not in group): callback is 403', bob.callback?.status === 403, String(bob.callback?.status))
-  check('bob: not logged in afterwards', bob.project?.status === 302, `/project ${bob.project?.status}`)
+  check(
+    'bob (not in group): callback is 403',
+    bob.callback?.status === 403,
+    String(bob.callback?.status)
+  )
+  check(
+    'bob: not logged in afterwards',
+    bob.project?.status === 302,
+    `/project ${bob.project?.status}`
+  )
 
   const legacy = await passwordLogin('/login/legacy')
-  check('admin logs in at /login/legacy with OIDC on', legacy.res.status === 200 && legacy.project.status === 200, `POST ${legacy.res.status}, /project ${legacy.project.status}`)
+  check(
+    'admin logs in at /login/legacy with OIDC on',
+    legacy.res.status === 200 && legacy.project.status === 200,
+    `POST ${legacy.res.status}, /project ${legacy.project.status}`
+  )
   const refused = await passwordLogin('/login')
-  check('POST /login is refused with OIDC on', refused.res.status === 403, `POST ${refused.res.status}`)
+  check(
+    'POST /login is refused with OIDC on',
+    refused.res.status === 403,
+    `POST ${refused.res.status}`
+  )
 
   const reset = await new Browser().request('/user/password/reset')
-  check('password reset redirects to OIDC_PASSWORD_URL', reset.status === 302 && reset.location === `${ISSUER}/account`, `${reset.status} ${reset.location}`)
+  check(
+    'password reset redirects to OIDC_PASSWORD_URL',
+    reset.status === 302 && reset.location === `${ISSUER}/account`,
+    `${reset.status} ${reset.location}`
+  )
 }
 
 const mode = process.argv[2] || 'oidc'

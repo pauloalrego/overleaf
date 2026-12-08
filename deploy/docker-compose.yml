@@ -65,7 +65,8 @@ services:
       # - ${OVERLEAF_CA_BUNDLE:-./certs/ca.pem}:/etc/overleaf/ca/ca.pem:ro
     healthcheck:
       # nginx (port 80) -> web /status. Also proves the web process is up.
-      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1/status"]
+      test:
+        ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1/status"]
       interval: 30s
       timeout: 10s
       retries: 5
@@ -216,7 +217,14 @@ services:
     healthcheck:
       # Initiates the replica set when needed and reports healthy only once
       # this node is the writable primary (see the script for details).
-      test: ["CMD", "mongosh", "--quiet", "--norc", "/usr/local/share/overleaf/init-replica-set.js"]
+      test:
+        [
+          "CMD",
+          "mongosh",
+          "--quiet",
+          "--norc",
+          "/usr/local/share/overleaf/init-replica-set.js",
+        ]
       interval: 10s
       timeout: 10s
       retries: 5
