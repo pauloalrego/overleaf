@@ -80,7 +80,7 @@ build_base() {
   [[ -n "$TEXLIVE_MIRROR" ]] && mirror_args=(--build-arg "TEXLIVE_MIRROR=$TEXLIVE_MIRROR")
   # Dockerfile-base copies nothing, so its context can be any small directory.
   docker build \
-    "${PLATFORM_ARGS[@]}" "${NO_CACHE[@]}" "${mirror_args[@]}" \
+    ${PLATFORM_ARGS[@]+"${PLATFORM_ARGS[@]}"} ${NO_CACHE[@]+"${NO_CACHE[@]}"} ${mirror_args[@]+"${mirror_args[@]}"} \
     --pull \
     --file "$REPO_ROOT/server-ce/Dockerfile-base" \
     --label "org.opencontainers.image.created=$CREATED" \
@@ -102,7 +102,7 @@ esac
 
 echo "==> building application image $APP_IMAGE (revision $REVISION)"
 docker build \
-  "${PLATFORM_ARGS[@]}" "${NO_CACHE[@]}" \
+  ${PLATFORM_ARGS[@]+"${PLATFORM_ARGS[@]}"} ${NO_CACHE[@]+"${NO_CACHE[@]}"} \
   --file "$REPO_ROOT/server-ce/Dockerfile" \
   --build-arg "OVERLEAF_BASE_TAG=$BASE_IMAGE" \
   --label "org.opencontainers.image.revision=$REVISION" \
