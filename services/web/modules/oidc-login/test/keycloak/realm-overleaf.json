@@ -19,7 +19,9 @@
       "redirectUris": [
         "http://127.0.0.1:23000/auth/oidc/callback",
         "http://127.0.0.1:3000/auth/oidc/callback",
-        "http://localhost:3000/auth/oidc/callback"
+        "http://localhost:3000/auth/oidc/callback",
+        "http://127.0.0.1:8080/auth/oidc/callback",
+        "http://localhost:8080/auth/oidc/callback"
       ],
       "attributes": { "pkce.code.challenge.method": "S256" },
       "protocolMappers": [

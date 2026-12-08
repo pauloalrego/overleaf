@@ -3,7 +3,8 @@
 // TEST ONLY: static secrets, OIDC pointing at the test Keycloak.
 module.exports = {
   siteUrl: 'http://127.0.0.1:3000',
-  // no env var exists for this; keeps /login/legacy for local admins
+  // keeps /login/legacy for local admins (OIDC_ENABLE_LEGACY_LOGIN=true does
+  // the same through the environment)
   enableLegacyLogin: true,
   allowPublicAccess: true,
   security: {

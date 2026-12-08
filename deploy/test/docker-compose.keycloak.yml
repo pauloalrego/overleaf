@@ -1,0 +1,59 @@
+# TEST ONLY: adds a throwaway Keycloak to deploy/docker-compose.yml to try the
+# OIDC login end to end. Fixed test credentials, self-signed certificate.
+# Do not use any of this in production. Run it through deploy/test/keycloak-test.sh,
+# which generates the certificate and passes the right files:
+#
+#   docker compose -p overleaf-deploy-test --env-file test/test.env \
+#     -f docker-compose.yml -f test/docker-compose.keycloak.yml up -d --wait
+#
+# The issuer https://keycloak.test:8443/realms/overleaf must resolve both
+# inside the Overleaf container (network alias below) and in the browser
+# (host port 8443 + "127.0.0.1 keycloak.test" in /etc/hosts).
+#
+# Relative paths are resolved from deploy/ (the directory of the first
+# compose file).
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # Public URL: makes the discovery "issuer" match OIDC_ISSUER for requests
+      # from the browser and from the Overleaf container alike.
+      KC_HOSTNAME: https://keycloak.test:8443
+      KC_HTTPS_CERTIFICATE_FILE: /certs/cert.pem
+      KC_HTTPS_CERTIFICATE_KEY_FILE: /certs/key.pem
+    volumes:
+      - ${KEYCLOAK_CERT_DIR:?run test/keycloak-test.sh (it sets KEYCLOAK_CERT_DIR)}:/certs:ro
+      - ../services/web/modules/oidc-login/test/keycloak/realm-overleaf.json:/opt/keycloak/data/import/realm-overleaf.json:ro
+    ports:
+      - "127.0.0.1:8443:8443"
+    networks:
+      frontend:
+        aliases:
+          - keycloak.test
+    healthcheck:
+      # The image has no curl: ask the plain-http listener of start-dev (8080,
+      # not published) for the realm's discovery document.
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/8080 &&
+          printf 'GET /realms/overleaf/.well-known/openid-configuration HTTP/1.1\r\nHost: keycloak.test\r\nConnection: close\r\n\r\n' >&3 &&
+          head -n 1 <&3 | grep -q ' 200 '
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+      start_interval: 3s
+
+  overleaf:
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    volumes:
+      # Trust the test CA (here: the self-signed Keycloak certificate) the
+      # production way, through NODE_EXTRA_CA_CERTS (set in test/test.env).
+      - ${KEYCLOAK_CERT_DIR:?run test/keycloak-test.sh}/cert.pem:/etc/overleaf/ca/ca.pem:ro
