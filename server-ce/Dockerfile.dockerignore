@@ -1,0 +1,63 @@
+# Build-context filter for server-ce/Dockerfile (context = repository root).
+#
+# BuildKit picks up "<Dockerfile>.dockerignore" next to the Dockerfile and
+# prefers it over a root .dockerignore, so `docker build -f server-ce/Dockerfile .`
+# and `docker compose build` (deploy/docker-compose.yml) work without copying
+# server-ce/.dockerignore into the repository root.
+#
+# Keep the upstream entries of server-ce/.dockerignore in sync with this file.
+
+# --- upstream entries (server-ce/.dockerignore) ---
+.DS_Store
+.git/
+services/git-bridge
+server-ce/server-ce
+server-ce/test
+
+# omit scripts with extra dependencies
+services/web/scripts/plan-prices
+services/web/scripts/translations
+services/web/scripts/ukamf
+
+# --- local artefacts that must not leak into the image ---
+# A clean checkout has none of these; the image build regenerates what it needs.
+**/node_modules
+**/.cache
+.yarn/cache
+.yarn/unplugged
+.yarn/install-state.gz
+.pnp.cjs
+.pnp.loader.mjs
+**/coverage
+
+# web build outputs (webpack writes them inside the image)
+services/web/public/js
+services/web/public/minjs
+services/web/public/stylesheets
+services/web/public/fonts
+services/web/public/images
+services/web/public/manifest.json
+services/web/frontend/js/features/source-editor/lezer-latex/latex.mjs
+services/web/frontend/js/features/source-editor/lezer-latex/latex.terms.mjs
+services/web/frontend/js/features/source-editor/lezer-bibtex/bibtex.mjs
+services/web/frontend/js/features/source-editor/lezer-bibtex/bibtex.terms.mjs
+services/web/frontend/js/features/source-editor/themes/ace/
+
+# secrets and local configuration
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/.sentryclirc
+**/docker-compose.override.yml
+
+# local tooling and notes, never part of the product
+deploy/
+plan/
+temp/
+.superpowers/
+.claude/
+.codegraph/
+CLAUDE.md
+.idea/
+.vscode/

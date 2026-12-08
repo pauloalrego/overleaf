@@ -1,0 +1,260 @@
+# Overleaf Community Edition (this fork, with OIDC login) + MongoDB + Redis.
+#
+# Usage (from this directory, see README.md for the full guide):
+#   cp .env.example .env          # then fill in the required values
+#   ./build.sh                    # builds the base and the application image
+#   docker compose up -d
+#
+# Every value comes from .env (or the shell environment). Nothing secret is
+# written in this file. Variables marked "required" make `docker compose`
+# fail early with a message when they are missing.
+#
+# The identity provider is NOT part of this file: OIDC login works with any
+# standards-compliant provider configured through the OIDC_* variables.
+
+name: overleaf
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: ${LOG_MAX_SIZE:-10m}
+    max-file: ${LOG_MAX_FILE:-5}
+
+services:
+  overleaf:
+    # Image built from this repository by ./build.sh (or `docker compose build`).
+    # Build context = repository root; server-ce/Dockerfile.dockerignore keeps
+    # local artefacts (node_modules, public/ builds, .git, .env, ...) out.
+    image: ${OVERLEAF_IMAGE:-overleaf-custom/overleaf:latest}
+    build:
+      context: ..
+      dockerfile: server-ce/Dockerfile
+      args:
+        # Base image (Node + TeX Live). Not pulled from Docker Hub: the published
+        # sharelatex/sharelatex-base tags are amd64-only and lag behind this
+        # source tree, so ./build.sh builds it from server-ce/Dockerfile-base.
+        OVERLEAF_BASE_TAG: ${OVERLEAF_BASE_IMAGE:-overleaf-custom/overleaf-base:latest}
+    restart: unless-stopped
+    # phusion/baseimage's /sbin/my_init is PID 1 (reaps zombies, runs runit and
+    # the startup scripts), so Docker's own init must stay off.
+    init: false
+    # my_init gives the services 55 s (KILL_PROCESS_TIMEOUT) to shut down
+    # cleanly and flush document updates before they are killed.
+    stop_grace_period: 60s
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      # Bound to localhost by default: put a TLS-terminating reverse proxy in
+      # front (see README.md). Set OVERLEAF_BIND=0.0.0.0 only if you really
+      # want to expose plain http.
+      - "${OVERLEAF_BIND:-127.0.0.1}:${OVERLEAF_PORT:-8080}:80"
+    networks:
+      - backend
+      - frontend
+    volumes:
+      # Projects, compiled output, history blobs, uploads. Back it up together
+      # with a mongodump (README.md, "Backup and restore").
+      - overleaf-data:/var/lib/overleaf
+      # Private CA for the identity provider / SMTP server (optional). Mount the
+      # PEM bundle and set NODE_EXTRA_CA_CERTS=/etc/overleaf/ca/ca.pem in .env.
+      # - ${OVERLEAF_CA_BUNDLE:-./certs/ca.pem}:/etc/overleaf/ca/ca.pem:ro
+    healthcheck:
+      # nginx (port 80) -> web /status. Also proves the web process is up.
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1/status"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 300s
+      start_interval: 5s
+    logging: *default-logging
+    environment:
+      # Entries written as plain NAME (no "=") are passed through only when
+      # set in .env or the shell; unset ones stay unset in the container, so
+      # Overleaf keeps its own defaults (several settings treat "set but
+      # empty" differently from "unset").
+
+      # ---- Required --------------------------------------------------------
+      - OVERLEAF_SITE_URL=${OVERLEAF_SITE_URL:?set OVERLEAF_SITE_URL in .env (public https URL)}
+      - OVERLEAF_SESSION_SECRET=${OVERLEAF_SESSION_SECRET:?set OVERLEAF_SESSION_SECRET in .env (openssl rand -base64 32)}
+      - OVERLEAF_INVITE_TOKEN_SECRET=${OVERLEAF_INVITE_TOKEN_SECRET:?set OVERLEAF_INVITE_TOKEN_SECRET in .env (openssl rand -base64 32)}
+
+      # ---- Databases (internal network, fixed) ------------------------------
+      - OVERLEAF_MONGO_URL=mongodb://mongo:27017/sharelatex
+      - OVERLEAF_REDIS_HOST=redis
+      - REDIS_HOST=redis
+
+      # ---- Site ------------------------------------------------------------
+      - OVERLEAF_APP_NAME
+      - OVERLEAF_NAV_TITLE
+      - OVERLEAF_ADMIN_EMAIL
+      - OVERLEAF_SITE_LANGUAGE
+      - OVERLEAF_LANG_DOMAIN_MAPPING
+      - OVERLEAF_STATUS_PAGE_URL
+      - OVERLEAF_MAINTENANCE_MESSAGE
+      - OVERLEAF_MAINTENANCE_MESSAGE_HTML
+
+      # ---- Reverse proxy and cookies ----------------------------------------
+      - OVERLEAF_SECURE_COOKIE
+      - OVERLEAF_TRUSTED_PROXY_IPS
+      - OVERLEAF_COOKIE_SESSION_LENGTH
+      - COOKIE_DOMAIN
+
+      # ---- Behaviour ---------------------------------------------------------
+      - EMAIL_CONFIRMATION_DISABLED=${EMAIL_CONFIRMATION_DISABLED:-true}
+      - ENABLED_LINKED_FILE_TYPES=${ENABLED_LINKED_FILE_TYPES:-project_file,project_output_file}
+      - OVERLEAF_ALLOW_PUBLIC_ACCESS
+      - OVERLEAF_ALLOW_ANONYMOUS_READ_AND_WRITE_SHARING
+      - OVERLEAF_RESTRICT_INVITES_TO_EXISTING_ACCOUNTS
+      - OVERLEAF_DISABLE_CHAT
+      - OVERLEAF_DISABLE_LINK_SHARING
+      - OVERLEAF_CSP_ENABLED
+      - OVERLEAF_PROJECT_HARD_DELETION_DELAY
+      - OVERLEAF_USER_HARD_DELETION_DELAY
+      - COMPILE_TIMEOUT
+      - OVERLEAF_PASSWORD_VALIDATION_PATTERN
+      - OVERLEAF_PASSWORD_VALIDATION_MIN_LENGTH
+      - OVERLEAF_PASSWORD_VALIDATION_MAX_LENGTH
+      - LOG_LEVEL
+
+      # ---- Branding ----------------------------------------------------------
+      - OVERLEAF_HEADER_IMAGE_URL
+      - OVERLEAF_HEADER_IMAGE_URL_LIGHT
+      - OVERLEAF_HEADER_IMAGE_URL_DARK
+      - OVERLEAF_HEADER_EXTRAS
+      - OVERLEAF_LEFT_FOOTER
+      - OVERLEAF_RIGHT_FOOTER
+      - OVERLEAF_LOGIN_SUPPORT_TITLE
+      - OVERLEAF_LOGIN_SUPPORT_TEXT
+
+      # ---- Email -------------------------------------------------------------
+      - OVERLEAF_EMAIL_FROM_ADDRESS
+      - OVERLEAF_EMAIL_REPLY_TO
+      - OVERLEAF_EMAIL_DRIVER
+      - OVERLEAF_EMAIL_SMTP_HOST
+      - OVERLEAF_EMAIL_SMTP_PORT
+      - OVERLEAF_EMAIL_SMTP_SECURE
+      - OVERLEAF_EMAIL_SMTP_USER
+      - OVERLEAF_EMAIL_SMTP_PASS
+      - OVERLEAF_EMAIL_SMTP_NAME
+      - OVERLEAF_EMAIL_SMTP_LOGGER
+      - OVERLEAF_EMAIL_SMTP_IGNORE_TLS
+      - OVERLEAF_EMAIL_SMTP_TLS_REJECT_UNAUTH
+      - OVERLEAF_EMAIL_AWS_SES_ACCESS_KEY_ID
+      - OVERLEAF_EMAIL_AWS_SES_SECRET_KEY
+      - OVERLEAF_EMAIL_AWS_SES_REGION
+      - OVERLEAF_EMAIL_TEXT_ENCODING
+      - OVERLEAF_CUSTOM_EMAIL_FOOTER
+
+      # ---- Object storage (optional, default: files in overleaf-data) --------
+      - OVERLEAF_FILESTORE_BACKEND
+      - OVERLEAF_FILESTORE_TEMPLATE_FILES_BUCKET_NAME
+      - OVERLEAF_FILESTORE_S3_ACCESS_KEY_ID
+      - OVERLEAF_FILESTORE_S3_SECRET_ACCESS_KEY
+      - OVERLEAF_FILESTORE_S3_ENDPOINT
+      - OVERLEAF_FILESTORE_S3_PATH_STYLE
+      - OVERLEAF_FILESTORE_S3_REGION
+      - OVERLEAF_HISTORY_BACKEND
+      - OVERLEAF_HISTORY_PROJECT_BLOBS_BUCKET
+      - OVERLEAF_HISTORY_BLOBS_BUCKET
+      - OVERLEAF_HISTORY_CHUNKS_BUCKET
+      - OVERLEAF_HISTORY_ZIPS_BUCKET
+      - OVERLEAF_HISTORY_S3_ACCESS_KEY_ID
+      - OVERLEAF_HISTORY_S3_SECRET_ACCESS_KEY
+      - OVERLEAF_HISTORY_S3_ENDPOINT
+      - OVERLEAF_HISTORY_S3_PATH_STYLE
+      - OVERLEAF_HISTORY_S3_REGION
+
+      # ---- Internal nginx ----------------------------------------------------
+      - NGINX_WORKER_PROCESSES
+      - NGINX_WORKER_CONNECTIONS
+      - NGINX_KEEPALIVE_TIMEOUT
+
+      # ---- TLS trust for outgoing connections (IdP, SMTP) -------------------
+      - NODE_EXTRA_CA_CERTS
+
+      # ---- OIDC login (services/web/modules/oidc-login/README.md) -----------
+      # Off unless both OIDC_ISSUER and OIDC_CLIENT_ID are set.
+      - OIDC_ISSUER
+      - OIDC_CLIENT_ID
+      - OIDC_CLIENT_SECRET
+      - OIDC_PROVIDER_ID
+      - OIDC_PROVIDER_NAME
+      - OIDC_SCOPES
+      - OIDC_GROUPS_CLAIM
+      - OIDC_REQUIRED_GROUP
+      - OIDC_PASSWORD_URL
+      - OIDC_ASSUME_EMAIL_VERIFIED
+      - OIDC_ENABLE_LEGACY_LOGIN
+
+  mongo:
+    image: ${MONGO_IMAGE:-mongo:8.0}
+    restart: unless-stopped
+    # Replica set "overleaf" (required by Overleaf). The cache size caps
+    # WiredTiger's RAM use; MongoDB's default (50% of RAM - 1 GB) assumes it
+    # owns the machine.
+    command:
+      - --replSet
+      - overleaf
+      - --wiredTigerCacheSizeGB
+      - "${MONGO_WIREDTIGER_CACHE_SIZE_GB:-1}"
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      MONGO_RS_NAME: overleaf
+      MONGO_RS_HOST: mongo:27017
+    networks:
+      - backend
+    volumes:
+      - mongo-data:/data/db
+      - mongo-config:/data/configdb
+      - ./mongo/init-replica-set.js:/usr/local/share/overleaf/init-replica-set.js:ro
+    healthcheck:
+      # Initiates the replica set when needed and reports healthy only once
+      # this node is the writable primary (see the script for details).
+      test: ["CMD", "mongosh", "--quiet", "--norc", "/usr/local/share/overleaf/init-replica-set.js"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+      start_interval: 2s
+    logging: *default-logging
+
+  redis:
+    image: ${REDIS_IMAGE:-redis:7.4}
+    restart: unless-stopped
+    # Append-only file for durability of queued document/history updates.
+    # Do not configure an eviction policy: Overleaf expects keys to stay.
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1"]
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - backend
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+      start_interval: 2s
+    logging: *default-logging
+
+networks:
+  # MongoDB and Redis are reachable only from containers on this network;
+  # their ports are never published.
+  backend:
+    internal: true
+  # Overleaf's published port and its outgoing traffic (IdP, SMTP, linked URLs).
+  frontend: {}
+
+volumes:
+  overleaf-data:
+  mongo-data:
+  mongo-config:
+  redis-data:

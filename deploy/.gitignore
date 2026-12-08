@@ -1,0 +1,4 @@
+# Local secrets and data of a deployment: never commit
+.env
+certs/
+backup/
