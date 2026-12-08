@@ -105,7 +105,8 @@ flag, not `hasAdminAccess`, which is false for everybody in CE unless
 ## Configuration
 
 Set these as environment variables of the `web` process (in the CE container, the
-`sharelatex` service). The feature is on when `OIDC_ISSUER` and `OIDC_CLIENT_ID`
+`sharelatex` service; in [`deploy/docker-compose.yml`](../../../../deploy/README.md), the
+`overleaf` service, with every variable documented in `deploy/.env.example`). The feature is on when `OIDC_ISSUER` and `OIDC_CLIENT_ID`
 are both set.
 
 | Variable | Meaning | Default |

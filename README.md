@@ -59,6 +59,10 @@ and services.
 
 Use `make build-base` and `make build-community` from `server-ce/` to build these images.
 
+### Docker Compose deployment of this fork
+
+See [`deploy/README.md`](deploy/README.md) for a Docker Compose deployment (Overleaf, MongoDB, Redis, generic OIDC login).
+
 We use the [Phusion base-image](https://github.com/phusion/baseimage-docker)
 (which is extended by our `base` image) to provide us with a VM-like container
 in which to run the Overleaf services. Baseimage uses the `runit` service
