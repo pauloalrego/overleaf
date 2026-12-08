@@ -1,0 +1,26 @@
+# Paths checked by `prettier --check` in CI (one per line, '#' starts a comment).
+# Owned by this fork; upstream files are not checked. See .github/lint/README.md.
+.github/actions
+.github/lint
+.github/workflows
+README.md
+deploy
+services/web/modules/oidc-login
+# Files upstream owns that this fork patched (formatting of the whole file is checked)
+services/web/app/src/Features/PasswordReset/PasswordResetRouter.mjs
+services/web/app/src/Features/User/UserPagesController.mjs
+services/web/app/src/infrastructure/Features.mjs
+services/web/app/src/router.mjs
+services/web/config/settings.defaults.js
+services/web/frontend/extracted-translations.json
+services/web/frontend/js/features/settings/components/password-section.tsx
+services/web/frontend/js/utils/meta.ts
+services/web/locales/en.json
+services/web/locales/pt.json
+services/web/package.json
+services/web/test/frontend/features/settings/components/password-section.test.tsx
+services/web/test/unit/src/PasswordReset/PasswordResetRouter.test.mjs
+services/web/test/unit/src/Settings/Settings.test.mjs
+services/web/test/unit/src/User/LoginView.test.mjs
+services/web/test/unit/src/User/UserPagesController.test.mjs
+services/web/test/unit/src/infrastructure/Features.test.mjs
