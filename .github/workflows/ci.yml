@@ -21,6 +21,9 @@ concurrency:
 env:
   COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
   YARN_ENABLE_TELEMETRY: "0"
+  # GitHub sets CI=true, which makes Yarn default to --immutable. The public
+  # yarn.lock cannot pass that (see the lockfile job), so turn it off.
+  YARN_ENABLE_IMMUTABLE_INSTALLS: "false"
 
 jobs:
   # Gate for the Yarn-based jobs. `yarn install --immutable` cannot be used:
@@ -36,11 +39,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
 
@@ -76,7 +79,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-yarn
       - name: prettier --check on the fork-owned paths
         run: |
@@ -89,7 +92,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-yarn
       - name: eslint on the fork-owned files
         run: yarn eslint -c .github/lint/eslint.config.mjs --max-warnings 0 .
@@ -103,7 +106,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-yarn
       - name: vitest on the OIDC module and the related core suites
         working-directory: services/web
@@ -134,7 +137,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # MongoDB must run as a replica set (transactions). A service container
       # cannot receive --replSet or run rs.initiate, so it is started here.
@@ -189,7 +192,7 @@ jobs:
       run:
         working-directory: deploy
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: docker-compose.yml with the test environment
         run: docker compose --env-file test/test.env -f docker-compose.yml config --quiet
@@ -201,10 +204,19 @@ jobs:
           docker compose --env-file test/test.env --env-file test/keycloak.env \
             -f docker-compose.yml -f test/docker-compose.keycloak.yml config --quiet
 
+      # Version-agnostic: only the exit status and the name of a required
+      # variable are checked, not the exact wording of compose's error.
       - name: Required variables are enforced
         run: |
-          if docker compose -f docker-compose.yml config --quiet 2> missing.txt; then
+          set +e
+          docker compose -f docker-compose.yml config --quiet 2> missing.txt
+          status=$?
+          set -e
+          cat missing.txt
+          docker compose version
+          if [ "$status" -eq 0 ]; then
             echo "compose accepted an empty environment" >&2
             exit 1
           fi
-          grep -q 'OVERLEAF_SESSION_SECRET is missing a value' missing.txt
+          # compose may report only the first missing variable
+          grep -qiE 'OVERLEAF_(SITE_URL|SESSION_SECRET|INVITE_TOKEN_SECRET)' missing.txt

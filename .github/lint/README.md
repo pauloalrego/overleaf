@@ -107,6 +107,11 @@ BASE_CONFIG=$PWD/test/acceptance/config/settings.test.server-ce.js \
 
 ## Why `yarn install --immutable` is not used
 
+GitHub Actions sets `CI=true`, and Yarn then defaults to immutable installs. The
+workflow therefore sets `YARN_ENABLE_IMMUTABLE_INSTALLS=false` (job-level env and
+in `.github/actions/setup-yarn`). Locally, run the commands above with
+`CI=true YARN_ENABLE_IMMUTABLE_INSTALLS=false` to reproduce CI exactly.
+
 The `yarn.lock` of the public repository is a snapshot of upstream's private
 monorepo. On a pristine checkout of upstream `main`, `yarn install --immutable`
 fails with `YN0028: The lockfile would have been modified by this install`

@@ -14,7 +14,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v7
       with:
         node-version: 24
 
@@ -25,7 +25,7 @@ runs:
     # enableGlobalCache is false: packages are zipped into .yarn/cache of the
     # checkout. Key on the lockfile; fall back to the newest cache of any
     # lockfile (Yarn only fetches what is missing).
-    - uses: actions/cache@v4
+    - uses: actions/cache@v6
       with:
         path: .yarn/cache
         key: yarn-cache-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
@@ -40,6 +40,8 @@ runs:
       env:
         SKIP_BUILD: ${{ inputs.skip-build }}
         YARN_ENABLE_TELEMETRY: "0"
+        # CI=true would otherwise force --immutable (see the lockfile job).
+        YARN_ENABLE_IMMUTABLE_INSTALLS: "false"
       run: |
         if [ "$SKIP_BUILD" = "true" ]; then
           yarn install --mode=skip-build
